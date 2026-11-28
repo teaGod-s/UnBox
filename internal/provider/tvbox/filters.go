@@ -3,6 +3,7 @@ package tvbox
 import (
 	"encoding/json"
 	"sort"
+	"strconv"
 
 	"github.com/unbox/unbox/internal/provider"
 )
@@ -133,6 +134,31 @@ func filterGroupFromDictEntry(key string, value any) (provider.FilterGroup, bool
 	return provider.FilterGroup{Key: key, Name: name, Options: opts}, true
 }
 
+// optionValue 读取选项的提交值，区分「没写 value 字段」与「显式写了空值」：
+// 前者回退显示名，后者保留空串——空值是「全部/不筛选」的提交值，站点侧有语义
+// （360kan 等站点把 area=全部 直接判成非法参数，筛选因此完全不生效）。
+func optionValue(opt map[string]any) (string, bool) {
+	for _, k := range []string{"v", "value"} {
+		raw, ok := opt[k]
+		if !ok || raw == nil {
+			continue
+		}
+		switch v := raw.(type) {
+		case string:
+			return v, true
+		case float64:
+			return strconv.FormatFloat(v, 'f', -1, 64), true
+		case int64:
+			return strconv.FormatInt(v, 10), true
+		case bool:
+			return strconv.FormatBool(v), true
+		default:
+			return "", true
+		}
+	}
+	return "", false
+}
+
 // filterOptions 把选项数组转成统一的 FilterOption。
 // 单个选项既可以是 {n,v} 对象，也可以是纯字符串（显示名与提交值相同）。
 func filterOptions(rawOpts []any) []provider.FilterOption {
@@ -141,14 +167,14 @@ func filterOptions(rawOpts []any) []provider.FilterOption {
 		switch opt := raw.(type) {
 		case map[string]any:
 			display := optionText(opt, "n", "name")
-			value := optionText(opt, "v", "value")
+			value, hasValue := optionValue(opt)
 			if display == "" {
-				if value == "" {
+				if !hasValue || value == "" {
 					continue
 				}
 				display = value
 			}
-			if value == "" {
+			if !hasValue {
 				value = display
 			}
 			opts = append(opts, provider.FilterOption{Name: display, Value: value})

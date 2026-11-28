@@ -151,3 +151,47 @@ func TestFilterGroupsFromCMSFilterArrayForm(t *testing.T) {
 		t.Fatalf("CMS 数组形态解析错误: %+v", got)
 	}
 }
+
+// 规则里显式写出的空值 v:"" 必须保留为空值：它是「全部/不筛选」的提交值。
+// 旧实现把空值与「没写 value 字段」混为一谈，回退成显示名「全部」，
+// 于是筛选请求发出 rank=全部 / area=全部 这类非法值，站点直接拒绝
+// （360kan 返回 rank参数错误 → 用户看到「筛选不管用」）。
+func TestFilterOptionEmptyValueIsPreserved(t *testing.T) {
+	entries := []any{
+		map[string]any{"key": "by", "name": "排序", "value": []any{
+			map[string]any{"n": "全部", "v": ""},
+			map[string]any{"n": "最近热映", "v": "rankhot"},
+		}},
+	}
+	got := filterGroupsFromFongmi(entries)
+	if len(got) != 1 || len(got[0].Options) != 2 {
+		t.Fatalf("组装异常: %+v", got)
+	}
+	if got[0].Options[0].Name != "全部" || got[0].Options[0].Value != "" {
+		t.Fatalf("空值选项被改写: Name=%q Value=%q（应为 全部 / 空串）", got[0].Options[0].Name, got[0].Options[0].Value)
+	}
+	if got[0].Options[1].Value != "rankhot" {
+		t.Fatalf("非空值选项错误: %+v", got[0].Options[1])
+	}
+
+	// 没写 v 字段的对象仍回退到显示名；纯字符串选项保持自身。
+	dict := filterGroupsFromDict(map[string]any{
+		"sort": []any{
+			map[string]any{"n": "默认"},
+			map[string]any{"n": "最新", "value": ""},
+			"热度",
+		},
+	})
+	if len(dict) != 1 || len(dict[0].Options) != 3 {
+		t.Fatalf("字典形态组装异常: %+v", dict)
+	}
+	if dict[0].Options[0].Value != "默认" {
+		t.Fatalf("缺 value 字段应回退显示名，got %q", dict[0].Options[0].Value)
+	}
+	if dict[0].Options[1].Value != "" {
+		t.Fatalf("显式空 value 应保留空串，got %q", dict[0].Options[1].Value)
+	}
+	if dict[0].Options[2].Value != "热度" {
+		t.Fatalf("纯字符串选项错误: %+v", dict[0].Options[2])
+	}
+}

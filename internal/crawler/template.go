@@ -67,9 +67,9 @@ func (e *Engine) VodHome() ([]Vod, error) {
 		if e.inlineRule(kind) == "" {
 			kind = "一级"
 		}
-		return e.extractVods(kind, html, rule)
+		return e.extractVods(kind, html, rule, "")
 	}
-	return e.fetchVods(joinURL(rule.Host, path), rule)
+	return e.fetchVods(joinURL(rule.Host, path), rule, "")
 }
 
 // VodClasses returns categories exposed by a FongMi homeContent action or declaration.
@@ -152,20 +152,22 @@ func (e *Engine) VodCategoryExtend(tid string, pg int, extend map[string]string)
 		if fetchErr != nil {
 			return nil, fetchErr
 		}
-		return e.extractVods("一级", html, rule)
+		return e.extractVods("一级", html, rule, tid)
 	}
 	paths := strings.Split(rule.ClassURL, "&")
-	path := tid
+	catid := tid
 	if n, convErr := parsePositiveIndex(tid); convErr == nil && n >= 0 && n < len(paths) {
-		path = paths[n]
+		catid = paths[n]
 	}
+	path := catid
 	if path == "" {
 		path = "/"
 	}
 	if pg > 1 {
 		path = addPage(path, pg)
 	}
-	return e.fetchVods(joinURL(rule.Host, path), rule)
+	// 前缀用分类 id（不含分页后缀），详情 fyclass 要与列表请求的 cat 一致。
+	return e.fetchVods(joinURL(rule.Host, path), rule, catid)
 }
 
 func (e *Engine) VodSearch(wd string) ([]Vod, error) {
@@ -188,13 +190,13 @@ func (e *Engine) VodSearch(wd string) ([]Vod, error) {
 		if fetchErr != nil {
 			return nil, fetchErr
 		}
-		return e.extractVods("搜索", html, rule)
+		return e.extractVods("搜索", html, rule, "")
 	}
 	path := strings.ReplaceAll(rule.SearchURL, "{wd}", url.QueryEscape(wd))
 	if !strings.Contains(path, url.QueryEscape(wd)) {
 		path += url.QueryEscape(wd)
 	}
-	return e.fetchVods(joinURL(rule.Host, path), rule)
+	return e.fetchVods(joinURL(rule.Host, path), rule, "")
 }
 
 // VodPlay resolves a script-level playback action into a media URL.
@@ -422,7 +424,7 @@ func playURLFromEnvelope(value goja.Value) (string, error) {
 	return "", fmt.Errorf("play 响应 url 为空")
 }
 
-func (e *Engine) fetchVods(target string, rule *Rule) ([]Vod, error) {
+func (e *Engine) fetchVods(target string, rule *Rule, fyclass string) ([]Vod, error) {
 	html, err := e.fetchHTML(target)
 	if err != nil {
 		return nil, err
@@ -442,6 +444,7 @@ func (e *Engine) fetchVods(target string, rule *Rule) ([]Vod, error) {
 		if id == "" {
 			id, _ = item.Find("a").First().Attr("href")
 		}
+		id = prefixClassID(fyclass, rule, id)
 		if name == "" {
 			name = strings.TrimSpace(item.Text())
 		}

@@ -14,10 +14,12 @@ import (
 
 // extractVods interprets a dr_py list rule. Inline json: rules are read from
 // the loaded rule object; HTML selectors remain the fallback for muban rules.
-func (e *Engine) extractVods(kind string, html string, rule *Rule) ([]Vod, error) {
+// fyclass 是当前浏览的分类 id（分类页才有）；drpy2 会把它拼进列表 vod_id，
+// 详情再用首段当 fyclass（见 prefixClassID）。搜索/首页传空串。
+func (e *Engine) extractVods(kind string, html string, rule *Rule, fyclass string) ([]Vod, error) {
 	inline := e.inlineRule(kind)
 	if strings.HasPrefix(strings.TrimSpace(inline), "json:") {
-		return extractJSONVods(html, strings.TrimSpace(inline))
+		return extractJSONVodsClass(html, strings.TrimSpace(inline), fyclass, rule)
 	}
 
 	effective := Rule{}
@@ -25,7 +27,17 @@ func (e *Engine) extractVods(kind string, html string, rule *Rule) ([]Vod, error
 		effective = *rule
 	}
 	applyMubanList(&effective, kind, e.readMuban())
-	return extractHTMLVods(html, &effective), nil
+	return extractHTMLVodsClass(html, &effective, fyclass), nil
+}
+
+// prefixClassID 复刻 drpy2 分类列表的 `分类$链接` id 语义：有 detailUrl 时，
+// 列表 id 首段要带当前分类，详情请求才能填对 fyclass。
+// 搜索/首页不带前缀（drpy2 对应解析路径不拼 MY_CATE）。
+func prefixClassID(fyclass string, rule *Rule, id string) string {
+	if fyclass == "" || id == "" || rule == nil || rule.DetailURL == "" {
+		return id
+	}
+	return fyclass + "$" + id
 }
 
 // extractDetail interprets a dr_py detail rule. Inline json:/js: rules take
@@ -238,7 +250,14 @@ func (e *Engine) inlineRule(kind string) string {
 	return inline.String()
 }
 
+// extractJSONVods 解析 json: 列表规则（无分类上下文，搜索/首页用）。
 func extractJSONVods(raw, rule string) ([]Vod, error) {
+	return extractJSONVodsClass(raw, rule, "", nil)
+}
+
+// extractJSONVodsClass 解析 json: 列表规则；fyclass 为当前分类（分类页非空），
+// 非空且规则有 detailUrl 时给 id 字段拼 `分类$` 前缀（drpy2 语义）。
+func extractJSONVodsClass(raw, rule string, fyclass string, ruleObj *Rule) ([]Vod, error) {
 	parts := strings.Split(strings.TrimSpace(strings.TrimPrefix(rule, "json:")), ";")
 	if len(parts) < 2 || strings.TrimSpace(parts[0]) == "" {
 		return nil, fmt.Errorf("json 列表规则格式错误")
@@ -285,6 +304,7 @@ func extractJSONVods(raw, rule string) ([]Vod, error) {
 			// 详情再按 "$" 拆成 fyclass + 真实 id（见 splitDetailID）。
 			if isJSONIDField(name) {
 				value = evalJSONIDExpr(obj, name)
+				value = prefixClassID(fyclass, ruleObj, value)
 			}
 			setVodField(&vod, field, value)
 		}
@@ -475,6 +495,12 @@ func canonicalVodField(expr string) string {
 }
 
 func extractHTMLVods(html string, rule *Rule) []Vod {
+	return extractHTMLVodsClass(html, rule, "")
+}
+
+// extractHTMLVodsClass 解析 HTML 列表；fyclass 非空且规则有 detailUrl 时，
+// id 同样拼 `分类$` 前缀（drpy2 的 HTML 分类解析也这样做）。
+func extractHTMLVodsClass(html string, rule *Rule, fyclass string) []Vod {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
 	if err != nil {
 		return nil
@@ -494,6 +520,7 @@ func extractHTMLVods(html string, rule *Rule) []Vod {
 		if id == "" {
 			id, _ = item.Find("a").First().Attr("href")
 		}
+		id = prefixClassID(fyclass, rule, id)
 		if name == "" {
 			name = strings.TrimSpace(item.Text())
 		}

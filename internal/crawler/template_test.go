@@ -324,3 +324,93 @@ func TestVodDetailSplitsClassFromDollarID(t *testing.T) {
 		t.Fatalf("detail=%+v err=%v", detail, err)
 	}
 }
+
+// drpy2 语义（drpy2.min.js categoryParse）：有 detailUrl 时，分类列表的
+// vod_id 必须是 `当前分类$链接`。否则详情 URL 的 fyclass 只能退回首个分类，
+// 像 360kan 这种强依赖 cat 的接口会返回 data:null，二级脚本随即抛
+// `Cannot read property 'title' of undefined`（分享年年站点实测）。
+func TestVodCategoryPrefixesClassIntoVodID(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/list":
+			if got := r.URL.Query().Get("catid"); got != "4" {
+				t.Errorf("列表 catid=%q, want 4", got)
+			}
+			_, _ = w.Write([]byte(`{"data":{"movies":[{"title":"片A","id":"abc"}]}}`))
+		case "/detail":
+			if got := r.URL.Query().Get("cat"); got != "4" {
+				// 退回首个分类（1）时返回站点真实形态：data 为 null
+				_, _ = w.Write([]byte(`{"errno":1,"msg":"json解析错误","data":null}`))
+				return
+			}
+			if got := r.URL.Query().Get("id"); got != "abc" {
+				t.Errorf("详情 id=%q, want abc", got)
+			}
+			_, _ = w.Write([]byte(`{"data":{"title":"片A详情"}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	e := New()
+	script := fmt.Sprintf(`var rule={
+		host:%q,
+		url:"/list?catid=fyclass",
+		detailUrl:"/detail?cat=fyclass&id=fyid",
+		class_name:"电影&动漫",
+		class_url:"1&4",
+		一级:"json:data.movies;title;;;id;简介",
+		二级:"js:let d=JSON.parse(fetch(input,fetch_params));VOD.vod_name=d.data.title",
+	}`, srv.URL)
+	if err := e.Load(script); err != nil {
+		t.Fatal(err)
+	}
+
+	vods, err := e.VodCategory("4", 1)
+	if err != nil || len(vods) != 1 {
+		t.Fatalf("category=%+v err=%v", vods, err)
+	}
+	if vods[0].VodID != "4$abc" {
+		t.Fatalf("分类 vod_id=%q, want 4$abc（应带当前分类前缀）", vods[0].VodID)
+	}
+	detail, err := e.VodDetail(string(vods[0].VodID))
+	if err != nil || detail.VodName != "片A详情" {
+		t.Fatalf("detail=%+v err=%v", detail, err)
+	}
+}
+
+// HTML 列表同样遵循 drpy2 的 `分类$链接` id 语义（分类浏览链路）。
+func TestVodCategoryPrefixesClassIntoHTMLVodID(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/list" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(`<div class="item"><a href="/v/abc">片A</a><h3>片A</h3></div>`))
+	}))
+	defer srv.Close()
+
+	e := New()
+	script := fmt.Sprintf(`var rule={
+		host:%q,
+		url:"/list?catid=fyclass",
+		detailUrl:"/detail?cat=fyclass&id=fyid",
+		class_name:"电影&动漫",
+		class_url:"1&4",
+		vod_selector:".item",
+		name_selector:"h3",
+		id_selector:"a&&href",
+	}`, srv.URL)
+	if err := e.Load(script); err != nil {
+		t.Fatal(err)
+	}
+	vods, err := e.VodCategory("4", 1)
+	if err != nil || len(vods) != 1 {
+		t.Fatalf("category=%+v err=%v", vods, err)
+	}
+	if vods[0].VodID != "4$/v/abc" {
+		t.Fatalf("分类 vod_id=%q, want 4$/v/abc（应带当前分类前缀）", vods[0].VodID)
+	}
+}

@@ -13,7 +13,7 @@ func TestExtractVodsJSON(t *testing.T) {
 	if err := e.Load(`var rule={一级:"json:data.movies;title||name;cover+cover2;id;description;cat_name"}`); err != nil {
 		t.Fatal(err)
 	}
-	vods, err := e.extractVods("一级", html, &Rule{})
+	vods, err := e.extractVods("一级", html, &Rule{}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,7 @@ func TestExtractVodsJSONRealFieldAliases(t *testing.T) {
 	if err := e.Load(`var rule={搜索:"json:data.rows;titleTxt||titlealias;cover;cat_name;cat_id+en_id;description"}`); err != nil {
 		t.Fatal(err)
 	}
-	vods, err := e.extractVods("搜索", `{"data":{"rows":[{"titleTxt":"甲","cover":"p.jpg","cat_name":"电视剧","cat_id":"2","en_id":"Pb1","description":"简介"}]}}`, &Rule{})
+	vods, err := e.extractVods("搜索", `{"data":{"rows":[{"titleTxt":"甲","cover":"p.jpg","cat_name":"电视剧","cat_id":"2","en_id":"Pb1","description":"简介"}]}}`, &Rule{}, "")
 	if err != nil || len(vods) != 1 || vods[0].VodName != "甲" || vods[0].VodID != "2$Pb1" || vods[0].TypeName != "电视剧" {
 		t.Fatalf("vods=%+v err=%v", vods, err)
 	}
@@ -42,7 +42,7 @@ func TestExtractVodsMubanHTMLFallback(t *testing.T) {
 	if err := e.Load(`muban.首图2.一级.vod = ".item"; muban.首图2.一级.name = ".name&&Text"; var rule={}`); err != nil {
 		t.Fatal(err)
 	}
-	vods, err := e.extractVods("一级", `<div class="item"><a href="/1"><span class="name">甲</span></a></div>`, &Rule{})
+	vods, err := e.extractVods("一级", `<div class="item"><a href="/1"><span class="name">甲</span></a></div>`, &Rule{}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

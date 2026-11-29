@@ -74,7 +74,17 @@ func (e *XBPQEngine) Detail(ctx context.Context, id string) (Vod, error) {
 	if err != nil {
 		return Vod{}, err
 	}
-	name := firstNonEmpty(h1Text(raw), Clean(Cut(raw, e.rule.Title)), titleTag(raw))
+	name := ""
+	// 先取 <title> 里的《片名》：很多苹果CMS 模板的 <h1> 是栏目名（如「喜剧片」），
+	// 直接取 h1 会把详情标题写成分类名。
+	if t := titleTag(raw); t != "" {
+		if n := betweenDelims(t, "《", "》"); n != "" {
+			name = Clean(n)
+		}
+	}
+	if name == "" {
+		name = firstNonEmpty(h1Text(raw), Clean(Cut(raw, e.rule.Title)), titleTag(raw))
+	}
 	pic := Clean(Cut(raw, e.rule.Pic))
 	if pic == "" {
 		pic = ogImage(raw)
@@ -93,7 +103,11 @@ func (e *XBPQEngine) Detail(ctx context.Context, id string) (Vod, error) {
 		Content:  Clean(Cut(raw, e.rule.Content)),
 	}
 	var froms, plays []string
-	for _, seg := range CutList(raw, e.rule.PlayFromArray) {
+	fromScope := raw
+	if strings.TrimSpace(e.rule.PlayFromSub) != "" {
+		fromScope = Cut(raw, e.rule.PlayFromSub)
+	}
+	for _, seg := range CutList(fromScope, e.rule.PlayFromArray) {
 		if name := Clean(Cut(seg, e.rule.PlayFromTitle)); name != "" {
 			froms = append(froms, name)
 		}
@@ -101,7 +115,11 @@ func (e *XBPQEngine) Detail(ctx context.Context, id string) (Vod, error) {
 	playList := firstNonEmpty(e.rule.PlayList, `<a&&</a>`)
 	playTitle := firstNonEmpty(e.rule.PlayTitle, `>&&`)
 	playLink := firstNonEmpty(e.rule.PlayLink, `href="&&"`)
-	for _, seg := range CutList(raw, e.rule.PlayArray) {
+	playScope := raw
+	if strings.TrimSpace(e.rule.PlaySub) != "" {
+		playScope = Cut(raw, e.rule.PlaySub)
+	}
+	for _, seg := range CutList(playScope, e.rule.PlayArray) {
 		var eps []string
 		for _, entry := range CutList(seg, playList) {
 			name := Clean(Cut(entry, playTitle))
@@ -109,6 +127,22 @@ func (e *XBPQEngine) Detail(ctx context.Context, id string) (Vod, error) {
 			if href == "" || isNonPlayableHref(href) {
 				continue
 			}
+			eps = append(eps, name+"$"+e.absURL(href))
+		}
+		if len(eps) > 0 {
+			plays = append(plays, strings.Join(eps, "#"))
+		}
+	}
+	// 没有直接播放数组时，用详情页的「跳转」剧集列表（每条是播放页地址）。
+	if len(plays) == 0 && strings.TrimSpace(e.rule.JumpArray) != "" {
+		var eps []string
+		linkRule := firstNonEmpty(e.rule.JumpLink, `href="&&"`)
+		for _, seg := range CutList(raw, e.rule.JumpArray) {
+			href := Clean(Cut(seg, linkRule))
+			if href == "" || isNonPlayableHref(href) {
+				continue
+			}
+			name := lastTextAfterGT(seg)
 			eps = append(eps, name+"$"+e.absURL(href))
 		}
 		if len(eps) > 0 {
@@ -128,6 +162,14 @@ func (e *XBPQEngine) Detail(ctx context.Context, id string) (Vod, error) {
 func isNonPlayableHref(href string) bool {
 	h := strings.ToLower(strings.TrimSpace(href))
 	return strings.HasPrefix(h, "javascript:") || strings.HasPrefix(h, "#")
+}
+
+// lastTextAfterGT 取片段最后一个 '>' 之后的文本（剧集链接里的集数名）。
+func lastTextAfterGT(seg string) string {
+	if i := strings.LastIndex(seg, ">"); i >= 0 {
+		return Clean(seg[i+1:])
+	}
+	return ""
 }
 
 func (e *XBPQEngine) Resolve(ctx context.Context, epURL string) (player.Stream, error) {
@@ -301,3 +343,17 @@ func ogImage(s string) string {
 }
 
 var _ Engine = (*XBPQEngine)(nil)
+
+// betweenDelims 返回 s 中第一对 start/end 之间的文本；找不到返回空串。
+func betweenDelims(s, start, end string) string {
+	i := strings.Index(s, start)
+	if i < 0 {
+		return ""
+	}
+	rest := s[i+len(start):]
+	j := strings.Index(rest, end)
+	if j < 0 {
+		return ""
+	}
+	return rest[:j]
+}

@@ -357,3 +357,40 @@ func TestXBPQSearchRelativeURL(t *testing.T) {
 		t.Fatalf("搜索请求未带 wd: %q", gotPath)
 	}
 }
+
+// 分享农民（旺旺影视）形态：线路名要先按 线路二次截取 限定区块，剧集列表靠
+// 详情页的 跳转数组/跳转链接（每条指向播放页），详情页 <h1> 是栏目名。
+func TestXBPQDetailScopesSourcesAndUsesJumpEpisodes(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v/1", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`<title>《冰雪奇缘：音乐剧》全集免费在线观看-喜剧片-旺旺影视</title>
+<h1>喜剧片</h1>
+<div id="leftTabBox" class="numlistBox"><div class="hd"><ul><li><a href="javascript:;">线路③</a></li></ul></div>
+<div class="bd"><div id="xiguam3u8" class="numList"><ul> <li><a href="/vod-play-id-1-src-1-num-1.html" title="x">HD中字</a></li></ul></div></div></div>`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	rule := &XBPQ{
+		HomeURL:       srv.URL + "/",
+		PlayFromSub:   `id="leftTabBox&&</ul>`,
+		PlayFromArray: `<li>&&</li>`,
+		PlayFromTitle: `>&&<`,
+		JumpArray:     `numList&&</a>`,
+		JumpLink:      `href="&&"`,
+	}
+	eng := NewXBPQEngine(rule, NewClient(nil))
+	d, err := eng.Detail(context.Background(), srv.URL+"/v/1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Name != "冰雪奇缘：音乐剧" {
+		t.Fatalf("name=%q（应取 <title> 的《片名》，而不是 h1 栏目名）", d.Name)
+	}
+	if d.PlayFrom != "线路③" {
+		t.Fatalf("PlayFrom=%q（线路二次截取未生效）", d.PlayFrom)
+	}
+	if d.PlayURL != "HD中字$"+srv.URL+"/vod-play-id-1-src-1-num-1.html" {
+		t.Fatalf("PlayURL=%q（跳转剧集未解析）", d.PlayURL)
+	}
+}

@@ -56,7 +56,7 @@ func TestExtractDetailJSON(t *testing.T) {
 	if err := e.Load(`var rule={二级:"json:data;title;content;year;area;play_from;play_url"}`); err != nil {
 		t.Fatal(err)
 	}
-	detail, err := e.extractDetail(`{"data":{"title":"甲","content":"简介","year":"2024","area":"中国","play_from":"线路","play_url":"第一集$https://example.test/1"}}`, &Rule{}, "42")
+	detail, err := e.extractDetail(`{"data":{"title":"甲","content":"简介","year":"2024","area":"中国","play_from":"线路","play_url":"第一集$https://example.test/1"}}`, &Rule{}, "42", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestExtractDetailJS(t *testing.T) {
 	if err := e.Load(`var rule={二级:"js:VOD.vod_name='甲'; VOD.vod_content=input; VOD.vod_play_from='线路'; VOD.vod_play_url=urljoin2('https://example.test/a/','1'); VOD.vod_remarks=typeof fetch"}`); err != nil {
 		t.Fatal(err)
 	}
-	detail, err := e.extractDetail("简介", &Rule{}, "42")
+	detail, err := e.extractDetail("简介", &Rule{}, "42", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestExtractDetailJSFetchReturnsContent(t *testing.T) {
 	if err := e.Load(`var rule={二级:"js:let data=JSON.parse(fetch(input,fetch_params)); VOD.vod_name=data.title"}`); err != nil {
 		t.Fatal(err)
 	}
-	detail, err := e.extractDetail(fmt.Sprintf("%s/detail", srv.URL), &Rule{}, "42")
+	detail, err := e.extractDetail(fmt.Sprintf("%s/detail", srv.URL), &Rule{}, "42", "")
 	if err != nil || detail.VodName != "真实响应" {
 		t.Fatalf("detail=%+v err=%v", detail, err)
 	}

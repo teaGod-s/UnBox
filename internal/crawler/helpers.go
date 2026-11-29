@@ -91,38 +91,66 @@ func (e *Engine) installHelpers() {
 		"pd":   e.jspPick(false),
 		"pdfa": e.jspPick(true),
 	})
-	// setResult 是 drpy2 FongMi 脚本详情/搜索动作的收尾原语：接收播放项数组
-	// [{title,url,...}]，在 VOD.vod_play_url 为空时按 title$url（# 连接）兜底
-	// 生成。某影视源等脚本手动设置 VOD.vod_play_url 后仍会调 setResult(d)，
-	// 已有值时不再覆盖（保持脚本既设值优先）。
+	// setResult 是 drpy2 的列表收尾原语（一级/搜索）：接收
+	// [{url,title,img,pic_url,desc,...}]，组装成全局 VODS 并返回。
+	// 缺了它（或错误地只写 VOD）时，脚本跑完 VODS 仍为空，分类/搜索列表一条都
+	// 出不来——分享戏曲这类用 setResult 的站点整站「看不了」。
+	// 兼容旧行为：脚本同时设置过 VOD 且其 vod_play_url 为空时，用同一批
+	// title/url 兜底补播放地址（部分详情脚本依赖）。
 	_ = e.vm.Set("setResult", func(call goja.FunctionCall) goja.Value {
 		if len(call.Arguments) == 0 {
-			return e.vm.ToValue("")
+			return e.vm.ToValue([]any{})
 		}
 		arr, ok := call.Argument(0).Export().([]any)
 		if !ok {
 			arr = []any{}
 		}
+		field := func(m map[string]any, keys ...string) string {
+			for _, k := range keys {
+				if v, exists := m[k]; exists && v != nil {
+					if s := valueString(e.vm.ToValue(v)); s != "" {
+						return s
+					}
+				}
+			}
+			return ""
+		}
+		vods := make([]any, 0, len(arr))
 		var titles, urls []string
 		for _, item := range arr {
 			m, ok := item.(map[string]any)
 			if !ok {
 				continue
 			}
-			title := valueString(e.vm.ToValue(m["title"]))
-			url := valueString(e.vm.ToValue(m["url"]))
+			title, url := field(m, "title"), field(m, "url")
+			vod := map[string]any{
+				"vod_id":       url,
+				"vod_name":     title,
+				"vod_remarks":  field(m, "desc"),
+				"vod_content":  field(m, "content"),
+				"vod_pic":      field(m, "pic_url", "img"),
+				"type_name":    field(m, "tname"),
+				"vod_year":     field(m, "year"),
+				"vod_actor":    field(m, "actor"),
+				"vod_director": field(m, "director"),
+				"vod_area":     field(m, "area"),
+			}
+			vods = append(vods, vod)
 			titles = append(titles, title)
 			urls = append(urls, url)
 		}
+		result := e.vm.ToValue(vods)
+		_ = e.vm.Set("VODS", result)
+
 		vodVal := e.vm.Get("VOD")
 		if vodVal == nil || goja.IsUndefined(vodVal) || goja.IsNull(vodVal) {
-			return e.vm.ToValue("")
+			return result
 		}
 		vod := vodVal.ToObject(e.vm)
 		// 已有播放地址则不覆盖（脚本通常手动 set 过 vod_play_url）。
 		existing := vod.Get("vod_play_url")
 		if existing != nil && !goja.IsUndefined(existing) && !goja.IsNull(existing) && strings.TrimSpace(existing.String()) != "" {
-			return e.vm.ToValue(existing.String())
+			return result
 		}
 		var parts []string
 		for i := range urls {
@@ -130,7 +158,7 @@ func (e *Engine) installHelpers() {
 		}
 		_ = vod.Set("vod_play_url", strings.Join(parts, "#"))
 		_ = vod.Set("vod_play_from", "线路")
-		return e.vm.ToValue(strings.Join(parts, "#"))
+		return result
 	})
 	// http(url, opts) 是 FongMi 脚本里的另一个取正文原语（等价于 fetch）：
 	// 真实脚本会写 `this.content = http(url, {headers:{Referer: ...}})`。
@@ -343,6 +371,26 @@ func (e *Engine) jspPick(all bool) func(goja.FunctionCall) goja.Value {
 			}
 			return e.vm.ToValue("")
 		}
+		// pdfa 在 drpy2 里返回的是「节点」（cheerio 选择集），脚本常写
+		// pdfa(html, ".list&&li").forEach(it => pdfh(it, ".s&&Text"))。
+		// 选择器最后一段是元素选择器时，返回节点外 HTML（可再交给 pdfh 解析）；
+		// 最后一段是取值操作符（Text/attr/data-* 等）时仍返回取值数组。
+		if all && !isExtractSegment(selector) {
+			sel := doc.Selection
+			for _, seg := range strings.Split(selector, "&&") {
+				seg = strings.TrimSpace(seg)
+				if seg == "" {
+					continue
+				}
+				sel = findRuleSelection(sel, seg)
+			}
+			nodes := make([]string, 0, sel.Length())
+			sel.Each(func(_ int, s *goquery.Selection) {
+				h, _ := goquery.OuterHtml(s)
+				nodes = append(nodes, h)
+			})
+			return e.vm.ToValue(nodes)
+		}
 		values := evalRule(doc, jspNormalizeSelector(selector))
 		if all {
 			return e.vm.ToValue(values)
@@ -352,6 +400,24 @@ func (e *Engine) jspPick(all bool) func(goja.FunctionCall) goja.Value {
 		}
 		return e.vm.ToValue(values[0])
 	}
+}
+
+// isExtractSegment 判断选择器最后一段是否是 drpy2 的取值操作符。
+// 注意不把「裸属性名」算进来：pdfa(".list&&li") 里的 li 是元素选择器，
+// 节点模式才能让脚本继续用 pdfh 取子字段。
+func isExtractSegment(selector string) bool {
+	parts := strings.Split(selector, "&&")
+	last := strings.ToLower(strings.TrimSpace(parts[len(parts)-1]))
+	switch last {
+	case "text", "html", "href", "src", "trim", "ltrim", "rtrim":
+		return true
+	}
+	for _, prefix := range []string{"attr(", "match(", "split(", "replace(", "substring(", "array("} {
+		if strings.HasPrefix(last, prefix) {
+			return true
+		}
+	}
+	return isDataAttr(strings.TrimSpace(parts[len(parts)-1]))
 }
 
 // jspNormalizeSelector 把 drpy2 jsp 习惯的选择器语法归一化成 evalRule 能认的形式：

@@ -28,17 +28,14 @@ func (e *Engine) resolveLazy(flag, id string) (string, error) {
 	}
 	e.setFetchParams(rule)
 
-	input := e.vm.NewObject()
-	_ = input.Set("flag", flag)
+	// drpy2 的 lazy 里 input 初始是「原始地址字符串」：脚本会直接
+	// request(input)、input.split("?")、input.replace(...)。同时又有一批脚本
+	// 读 input.url（FongMi 风格）。用字符串包装对象同时满足两者：
+	// 它有 String 原型上的 split/replace，也挂了 url/flag 属性，
+	// 传给 req() 时 String() 仍得到原始地址。
+	input := e.vm.ToValue(id).ToObject(e.vm)
 	_ = input.Set("url", id)
-	_ = input.Set("split", func(call goja.FunctionCall) goja.Value {
-		separator := ""
-		if len(call.Arguments) > 0 {
-			separator = call.Argument(0).String()
-		}
-		parts := strings.Split(id, separator)
-		return e.vm.ToValue(parts)
-	})
+	_ = input.Set("flag", flag)
 	_ = e.vm.Set("input", input)
 
 	scopedInput, _, err := e.runRuleScript(script)

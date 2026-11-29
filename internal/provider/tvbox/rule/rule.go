@@ -160,23 +160,31 @@ type XBPQ struct {
 	Area           string `json:"影片地区"`
 	Remarks        string `json:"影片状态"`
 	// 兼容另一套更短的详情字段名（真实规则里两套并存）。
-	LegacyType    string    `json:"类型"`
-	LegacyYear    string    `json:"年代"`
-	LegacyArea    string    `json:"地区"`
-	LegacyStatus  string    `json:"状态"`
-	Director      string    `json:"导演"`
-	Actor         string    `json:"主演"`
-	Content       string    `json:"简介"`
-	PlayFromArray string    `json:"线路数组"`
-	PlayFromTitle string    `json:"线路标题"`
-	PlayArray     string    `json:"播放数组"`
-	PlayList      string    `json:"播放列表"`
-	PlayTitle     string    `json:"播放标题"`
-	PlayLink      string    `json:"播放链接"`
-	DirectPlay    string    `json:"直接播放"`
-	SniffWords    string    `json:"嗅探词"`
-	Headers       HeaderMap `json:"请求头"`
-	Filters       FilterMap `json:"筛选"`
+	LegacyType    string `json:"类型"`
+	LegacyYear    string `json:"年代"`
+	LegacyArea    string `json:"地区"`
+	LegacyStatus  string `json:"状态"`
+	Director      string `json:"导演"`
+	Actor         string `json:"主演"`
+	Content       string `json:"简介"`
+	PlayFromArray string `json:"线路数组"`
+	PlayFromTitle string `json:"线路标题"`
+	// 线路二次截取 先截出线路区块再套 线路数组（如 `id="leftTabBox&&</ul>`）；
+	// 不先截取时，线路数组会扫到页面上其它 <li>，线路名全部错位。
+	PlayFromSub string `json:"线路二次截取"`
+	// 跳转数组/跳转链接 是详情页的剧集列表（每条指向播放页）。
+	// 播放数组/播放列表系列用于直接在一次响应里取播放地址；两者并存时优先后者。
+	JumpArray  string    `json:"跳转数组"`
+	JumpLink   string    `json:"跳转链接"`
+	PlaySub    string    `json:"播放二次截取"`
+	PlayArray  string    `json:"播放数组"`
+	PlayList   string    `json:"播放列表"`
+	PlayTitle  string    `json:"播放标题"`
+	PlayLink   string    `json:"播放链接"`
+	DirectPlay string    `json:"直接播放"`
+	SniffWords string    `json:"嗅探词"`
+	Headers    HeaderMap `json:"请求头"`
+	Filters    FilterMap `json:"筛选"`
 }
 
 // ParseXBPQ 解析规则 JSON；规则是 JSONC（可能含整行 // 注释，如真实文件

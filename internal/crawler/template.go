@@ -295,7 +295,7 @@ func (e *Engine) VodDetail(id string) (*Detail, error) {
 	if err != nil {
 		return nil, noRuleError("详情", "detailContent/detail/detailVod")
 	}
-	if rule.DetailURL != "" || e.inlineRule("二级") != "" {
+	if rule.DetailURL != "" || e.inlineRule("二级") != "" || e.detailRuleObject() != nil {
 		fyclass, detailID := splitDetailID(id, rule)
 		path := rule.DetailURL
 		if path == "" {
@@ -313,7 +313,7 @@ func (e *Engine) VodDetail(id string) (*Detail, error) {
 		if fetchErr != nil {
 			return nil, fetchErr
 		}
-		return e.extractDetail(html, rule, id)
+		return e.extractDetail(html, rule, id, target)
 	}
 	path := strings.ReplaceAll(rule.DetailURL, "{id}", url.QueryEscape(id))
 	if !strings.Contains(path, url.QueryEscape(id)) {

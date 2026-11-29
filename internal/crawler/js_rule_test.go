@@ -158,3 +158,105 @@ func TestRuleFilterStringForm(t *testing.T) {
 		t.Fatalf("filter 内容错误: %+v", entry)
 	}
 }
+
+// drpy2 的二级可写成对象：字段用选择器（;分隔），tabs/lists 用 js 脚本。
+// 好趣（分享直播）这类直播站依赖它产出线路与播放地址；只支持字符串形态时
+// 详情为空，表现为「线路看不了」。
+func TestDetailObjectFormWithTabsAndLists(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/detail" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(`<h1>央视一套</h1><img src="/p.jpg"><p>简介文字</p>`))
+	}))
+	defer srv.Close()
+
+	e := New()
+	src := fmt.Sprintf(`var rule = {
+		host: %q,
+		detailUrl: "/detail?id=fyid",
+		二级: {
+			title: "h1&&Text",
+			img: "img&&src",
+			content: "p&&Text",
+			tabs: "js:TABS=['播放源']",
+			lists: "js:let d=[];d.push('第1集$http://cdn.example.com/a.m3u8');LISTS=[d]",
+		},
+	}`, srv.URL)
+	if err := e.Load(src); err != nil {
+		t.Fatal(err)
+	}
+	d, err := e.VodDetail("42")
+	if err != nil {
+		t.Fatalf("对象形态二级执行失败: %v", err)
+	}
+	if d.VodName != "央视一套" || d.VodContent != "简介文字" {
+		t.Fatalf("字段取值错误: %+v", d.Vod)
+	}
+	if d.VodPic != srv.URL+"/p.jpg" {
+		t.Fatalf("封面未转绝对地址: %q", d.VodPic)
+	}
+	if d.VodPlayFrom != "播放源" || d.VodPlayURL != "第1集$http://cdn.example.com/a.m3u8" {
+		t.Fatalf("线路/播放地址错误: from=%q url=%q", d.VodPlayFrom, d.VodPlayURL)
+	}
+}
+
+// pdfa 在 drpy2 里返回节点：脚本常写 pdfa(html, ".list&&li").forEach(it => pdfh(it, ".s&&Text"))。
+// 选择器最后一段是元素选择器时必须返回节点 HTML 而不是文本值。
+func TestJSPPdfaReturnsNodesForElementSelector(t *testing.T) {
+	e := New()
+	src := `function probe() {
+		let pdfa = jsp.pdfa;
+		let pdfh = jsp.pdfh;
+		return pdfa("<ul><li><span class='s'>甲</span></li><li><span class='s'>乙</span></li></ul>", "ul&&li")
+			.map(function (it) { return pdfh(it, ".s&&Text") });
+	}`
+	if err := e.Load(src); err != nil {
+		t.Fatal(err)
+	}
+	v, err := e.Call("probe")
+	if err != nil {
+		t.Fatalf("pdfa/pdfh 节点链路失败: %v", err)
+	}
+	got := v.Export()
+	arr, ok := got.([]any)
+	if !ok || len(arr) != 2 || arr[0] != "甲" || arr[1] != "乙" {
+		t.Fatalf("节点链路结果错误: %#v", got)
+	}
+}
+
+// lazy 的 input 初始是字符串地址：脚本可以直接用 String 原型方法。
+func TestLazyInputSupportsStringMethods(t *testing.T) {
+	e := New()
+	if err := e.Load(`var rule={lazy:'js:input=input.replace("?x=1","")'}`); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.resolveLazy("播放源", "https://example.test/a.m3u8?x=1")
+	if err != nil || got != "https://example.test/a.m3u8" {
+		t.Fatalf("got=%q err=%v（input 应支持字符串方法）", got, err)
+	}
+}
+
+// setResult（drpy2 列表收尾原语）必须写全局 VODS：分享戏曲这类站点的
+// 一级/搜索全靠它产出列表，只写 VOD 会让整个分类返回 0 条。
+func TestSetResultFillsVODS(t *testing.T) {
+	e := New()
+	src := `var rule = {
+		host: "http://example.test",
+		一级: $js.toString(() => {
+			setResult([{url: "u1", title: "甲", desc: "备注", img: "p.jpg"}]);
+		}),
+	}`
+	if err := e.Load(src); err != nil {
+		t.Fatal(err)
+	}
+	vods, err := e.VodCategory("any", 1)
+	if err != nil || len(vods) != 1 {
+		t.Fatalf("vods=%+v err=%v（setResult 未写入 VODS）", vods, err)
+	}
+	if vods[0].VodID != "u1" || vods[0].VodName != "甲" || vods[0].VodRemarks != "备注" || vods[0].VodPic != "p.jpg" {
+		t.Fatalf("字段映射错误: %+v", vods[0])
+	}
+}

@@ -2924,6 +2924,12 @@ body[data-theme="8bit"],
   border: 1px solid var(--panel-border);
   border-radius: 0.5rem;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  /* 弹层背后就是点播海报：半透明主题（aurora/ocean/wood）下 var(--panel)
+     透出海报，筛选项读不清。这里做毛玻璃背景模糊，把背后的海报化开；
+     Linux 的 WebKitGTK 只认带 -webkit- 前缀的写法，两个都要写。
+     不支持背景模糊的环境退化为当前观感（仍可读，只是略透）。 */
+  -webkit-backdrop-filter: blur(16px) saturate(120%);
+  backdrop-filter: blur(16px) saturate(120%);
 }
 .vod-filter-panel { display: flex; flex-direction: column; gap: 0.6rem; }
 .vod-filter-dim { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }

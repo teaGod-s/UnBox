@@ -286,3 +286,15 @@ describe('停止播放不阻塞页面切换契约', () => {
     expect(stopFn![0]).not.toContain('await ShellService.StopPlayback')
   })
 })
+
+describe('筛选弹层可读性契约', () => {
+  // 筛选弹层浮在点播海报之上；半透明主题下 var(--panel) 透出海报会读不清筛选项。
+  // 弹层卡片必须做背景模糊（毛玻璃），并同时写 -webkit- 前缀：
+  // Linux 的 WebKitGTK 只认带前缀的 backdrop-filter。
+  it('筛选卡片对背景做毛玻璃模糊（含 -webkit- 前缀）', () => {
+    const card = stylesheet.match(/\.vod-filter-card\s*\{[^}]*\}/s)
+    expect(card).not.toBeNull()
+    expect(card![0]).toMatch(/(?<!-webkit-)backdrop-filter:\s*blur\(/)
+    expect(card![0]).toMatch(/-webkit-backdrop-filter:\s*blur\(/)
+  })
+})

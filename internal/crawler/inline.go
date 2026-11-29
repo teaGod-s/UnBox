@@ -40,6 +40,48 @@ func prefixClassID(fyclass string, rule *Rule, id string) string {
 	return fyclass + "$" + id
 }
 
+// runJSList 执行 drpy2 的列表 js 规则（一级 / 搜索 / 推荐）。
+// drpy2 用函数内 eval 跑脚本，脚本从 MY_CATE / MY_PAGE / MY_FL / KEY / input
+// 等全局读参数，把结果写进全局 VODS；这里按同样约定注入全局并回读 VODS。
+func (e *Engine) runJSList(kind, script string, vars map[string]any) ([]Vod, error) {
+	_ = e.vm.Set("VODS", goja.Undefined())
+	for key, value := range vars {
+		_ = e.vm.Set(key, e.vm.ToValue(value))
+	}
+	if _, _, err := e.runRuleScript(script); err != nil {
+		return nil, fmt.Errorf("js %s规则执行失败: %w", kind, err)
+	}
+	return vodsFromValue(e.vm.Get("VODS"))
+}
+
+// vodsFromValue 把脚本产出的列表值（VODS）转成 []Vod。
+func vodsFromValue(value goja.Value) ([]Vod, error) {
+	if value == nil || goja.IsUndefined(value) || goja.IsNull(value) {
+		return nil, nil
+	}
+	b, err := json.Marshal(value.Export())
+	if err != nil {
+		return nil, fmt.Errorf("js 列表结果导出失败: %w", err)
+	}
+	if strings.TrimSpace(string(b)) == "null" {
+		return nil, nil
+	}
+	var vods []Vod
+	if err := json.Unmarshal(b, &vods); err != nil {
+		return nil, fmt.Errorf("js 列表结果格式错误: %w", err)
+	}
+	return vods, nil
+}
+
+// filterExtendValues 保证 MY_FL 始终是对象：脚本直接读 MY_FL.region，
+// undefined 会抛 "Cannot read property 'region' of undefined"。
+func filterExtendValues(extend map[string]string) map[string]string {
+	if extend == nil {
+		return map[string]string{}
+	}
+	return extend
+}
+
 // extractDetail interprets a dr_py detail rule. Inline json:/js: rules take
 // precedence; declaration/template selectors remain the fallback.
 func (e *Engine) extractDetail(html string, rule *Rule, id string) (*Detail, error) {
@@ -113,6 +155,9 @@ func (e *Engine) extractJSDetail(html, script string, rule *Rule, id string) (*D
 		return nil, fmt.Errorf("爬虫引擎未初始化")
 	}
 	_ = e.vm.Set("input", html)
+	// orId 是 drpy2 detailParse 注入的「原始 vod_id」（可能带 @@片名@@封面 附加段），
+	// 大量二级脚本用 orId.split("@@") 取值，缺了会 ReferenceError。
+	_ = e.vm.Set("orId", id)
 	vod := e.vm.NewObject()
 	_ = vod.Set("vod_id", id)
 	_ = e.vm.Set("VOD", vod)

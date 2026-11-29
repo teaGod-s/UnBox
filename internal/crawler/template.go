@@ -59,13 +59,21 @@ func (e *Engine) VodHome() ([]Vod, error) {
 		if rule.URL != "" {
 			path = fillURL(rule.URL, "", 1)
 		}
-		html, fetchErr := e.fetchHTMLWithRule(joinURL(rule.Host, path), rule)
-		if fetchErr != nil {
-			return nil, fetchErr
-		}
 		kind := "推荐"
 		if e.inlineRule(kind) == "" {
 			kind = "一级"
+		}
+		// 推荐/一级就是 js 脚本时不发网络请求，直接把首页 URL 作为 input 交给脚本。
+		if inline := strings.TrimSpace(e.inlineRule(kind)); strings.HasPrefix(inline, "js:") {
+			target := joinURL(rule.Host, path)
+			return e.runJSList(kind, strings.TrimSpace(strings.TrimPrefix(inline, "js:")), map[string]any{
+				"input":  target,
+				"MY_URL": target,
+			})
+		}
+		html, fetchErr := e.fetchHTMLWithRule(joinURL(rule.Host, path), rule)
+		if fetchErr != nil {
+			return nil, fetchErr
 		}
 		return e.extractVods(kind, html, rule, "")
 	}
@@ -146,6 +154,23 @@ func (e *Engine) VodCategoryExtend(tid string, pg int, extend map[string]string)
 	if err != nil {
 		return nil, noRuleError("分类", "categoryContent/category/categoryVod")
 	}
+	// 一级是 js 脚本时不需要抓页面：脚本自己用 post/fetch 取数据，
+	// 参数从 MY_CATE / MY_PAGE / MY_FL 读取，结果写回 VODS。
+	if inline := strings.TrimSpace(e.inlineRule("一级")); strings.HasPrefix(inline, "js:") {
+		path := ""
+		if rule.URL != "" {
+			path = fillURL(applyFilterTemplateWithSel(rule.URL, tid, rule, extend), tid, pg)
+		}
+		target := joinURL(rule.Host, path)
+		return e.runJSList("一级", strings.TrimSpace(strings.TrimPrefix(inline, "js:")), map[string]any{
+			"input":   target,
+			"MY_URL":  target,
+			"MY_CATE": tid,
+			"MY_PAGE": pg,
+			"MY_FL":   filterExtendValues(extend),
+			"TYPE":    "cate",
+		})
+	}
 	if rule.URL != "" {
 		path := fillURL(applyFilterTemplateWithSel(rule.URL, tid, rule, extend), tid, pg)
 		html, fetchErr := e.fetchHTMLWithRule(joinURL(rule.Host, path), rule)
@@ -183,6 +208,19 @@ func (e *Engine) VodSearch(wd string) ([]Vod, error) {
 	rule, err := e.Rule()
 	if err != nil {
 		return nil, noRuleError("搜索", "searchContent/search/searchVod")
+	}
+	// 搜索是 js 脚本时脚本自己取数：关键字经 KEY 注入，结果写回 VODS。
+	if inline := strings.TrimSpace(e.inlineRule("搜索")); strings.HasPrefix(inline, "js:") {
+		path := fillURL(rule.SearchURL, wd, 1)
+		target := joinURL(rule.Host, path)
+		return e.runJSList("搜索", strings.TrimSpace(strings.TrimPrefix(inline, "js:")), map[string]any{
+			"input":     target,
+			"MY_URL":    target,
+			"KEY":       wd,
+			"MY_PAGE":   1,
+			"TYPE":      "search",
+			"detailUrl": rule.DetailURL,
+		})
 	}
 	if rule.SearchURL != "" && (strings.Contains(rule.SearchURL, "**") || e.inlineRule("搜索") != "") {
 		path := fillURL(rule.SearchURL, wd, 1)

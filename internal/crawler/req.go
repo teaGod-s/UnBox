@@ -1,6 +1,7 @@
 package crawler
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -37,7 +38,13 @@ func (e *Engine) installReq(hc *http.Client) {
 		if !goja.IsUndefined(call.Argument(1)) && !goja.IsNull(call.Argument(1)) {
 			obj := call.Argument(1).ToObject(e.vm)
 			o.Method = valueString(obj.Get("method"))
-			o.Data = valueString(obj.Get("data"))
+			// data/body 可能是字符串，也可能是对象（drpy2 的 post 常传
+			// {data:{params,sql}}）：对象按 JSON 序列化，否则脚本发出去的是
+			// "[object Object]"，SQL 类接口直接失败。
+			o.Data = bodyString(obj.Get("data"))
+			if o.Data == "" {
+				o.Data = bodyString(obj.Get("body"))
+			}
 			if value := obj.Get("timeout"); value != nil && !goja.IsUndefined(value) && !goja.IsNull(value) {
 				o.Timeout = value.ToInteger()
 			}
@@ -158,4 +165,19 @@ func valueString(value goja.Value) string {
 		return ""
 	}
 	return value.String()
+}
+
+// bodyString 把请求体选项转成文本：字符串原样，对象/数组按 JSON 序列化。
+func bodyString(value goja.Value) string {
+	if value == nil || goja.IsUndefined(value) || goja.IsNull(value) {
+		return ""
+	}
+	if s, ok := value.Export().(string); ok {
+		return s
+	}
+	b, err := json.Marshal(value.Export())
+	if err != nil {
+		return value.String()
+	}
+	return string(b)
 }

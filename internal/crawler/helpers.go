@@ -137,6 +137,37 @@ func (e *Engine) installHelpers() {
 	// 不改名注入，脚本会直接报 `ReferenceError: http is not defined`。
 	_ = e.vm.Set("http", fetch)
 	_ = e.vm.Set("fetch_params", e.vm.NewObject())
+
+	// post(url, opts) 是 drpy2 的 POST 原语：等价于 req(url, {...opts, method:"POST"})。
+	// 真实规则用 `post2 = (_url,_data) => post(_url,{data:_data,headers:...})` 直接
+	// 传对象 data，缺少 post 会在规则执行时 ReferenceError。
+	_ = e.vm.Set("post", func(call goja.FunctionCall) goja.Value {
+		if len(call.Arguments) == 0 {
+			return e.vm.ToValue("")
+		}
+		opts := e.vm.NewObject()
+		if len(call.Arguments) > 1 {
+			if arg := call.Argument(1); !goja.IsUndefined(arg) && !goja.IsNull(arg) {
+				opts = arg.ToObject(e.vm)
+			}
+		}
+		_ = opts.Set("method", "POST")
+		value, err := e.Call("req", e.vm.ToValue(call.Argument(0).String()), opts)
+		if err != nil {
+			panic(e.vm.NewGoError(err))
+		}
+		return value.ToObject(e.vm).Get("content")
+	})
+
+	// $js 是 drpy2 引擎暴露的规则书写辅助：$js.toString(() => {...}) 把函数体
+	// 转成以 "js:" 开头的规则字符串。很多真实规则文件在顶层就用它（分享歌厅等），
+	// 缺了会在加载阶段直接 ReferenceError: $js is not defined。
+	if _, err := e.vm.RunString(`globalThis.$js = { toString(func) {
+	let s = String(func);
+	return s.replace(/^\(\)(\s+)?=>(\s+)?\{/, "js:").replace(/\}$/, "");
+} };`); err != nil {
+		log.Printf("crawler: 注入 $js 失败: %v", err)
+	}
 	_ = e.vm.Set("base64Encode", func(call goja.FunctionCall) goja.Value {
 		return e.vm.ToValue(base64.StdEncoding.EncodeToString([]byte(call.Argument(0).String())))
 	})

@@ -1,7 +1,12 @@
 package crawler
 
 import (
+	"bytes"
+	"compress/gzip"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
+	"io"
 	"strings"
 )
 
@@ -59,6 +64,51 @@ type Detail struct {
 	VodPlayURL  string `json:"vod_play_url"`
 }
 
+// FilterMap 兼容 drpy2 的 filter 两种真实形态：
+//   - 对象：{"1":[{key,name,value:[{n,v}]}], ...}
+//   - 字符串：base64(gzip(json))（分享歌厅等脚本把筛选表压成一行）
+//
+// 只认对象时，字符串形态会让整个 rule 导出失败，站点连分类都加载不出来。
+type FilterMap map[string]any
+
+func (m *FilterMap) UnmarshalJSON(b []byte) error {
+	trimmed := bytes.TrimSpace(b)
+	if len(trimmed) == 0 || string(trimmed) == "null" {
+		*m = nil
+		return nil
+	}
+	decoded := trimmed
+	// 字符串形态：解 base64 后按魔数判断是否 gzip，再取 JSON。
+	if trimmed[0] == '"' {
+		var s string
+		if err := json.Unmarshal(trimmed, &s); err != nil {
+			return err
+		}
+		raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(s))
+		if err != nil {
+			return fmt.Errorf("filter 字符串不是合法 base64: %w", err)
+		}
+		if len(raw) >= 2 && raw[0] == 0x1f && raw[1] == 0x8b {
+			zr, err := gzip.NewReader(bytes.NewReader(raw))
+			if err != nil {
+				return fmt.Errorf("filter 解压失败: %w", err)
+			}
+			defer zr.Close()
+			raw, err = io.ReadAll(zr)
+			if err != nil {
+				return fmt.Errorf("filter 解压失败: %w", err)
+			}
+		}
+		decoded = raw
+	}
+	var obj map[string]any
+	if err := json.Unmarshal(decoded, &obj); err != nil {
+		return fmt.Errorf("filter 不是对象: %w", err)
+	}
+	*m = obj
+	return nil
+}
+
 // Rule 是声明式 drpy rule 的常用字段。
 type Rule struct {
 	Title      string `json:"title"`
@@ -76,7 +126,7 @@ type Rule struct {
 	// Filter 是 FongMi 形态的筛选定义：按分类 id 给出维度数组，
 	// 每条 {key,name,value:[{n,v}]}（见 sample/003/005 等真实脚本）。
 	// FilterDef 与它是两种并存方言，前者有可选列表、后者只给标量默认值。
-	Filter map[string]any `json:"filter"`
+	Filter FilterMap `json:"filter"`
 	// FilterDef 是按分类 id 给出的筛选默认值，用于渲染 FilterURL 里的 {{fl.xxx}}。
 	FilterDef             map[string]any    `json:"filter_def"`
 	Lazy                  string            `json:"lazy"`

@@ -409,7 +409,7 @@ func isExtractSegment(selector string) bool {
 	parts := strings.Split(selector, "&&")
 	last := strings.ToLower(strings.TrimSpace(parts[len(parts)-1]))
 	switch last {
-	case "text", "html", "href", "src", "trim", "ltrim", "rtrim":
+	case "text", "html", "text()", "html()", "href", "src", "trim", "ltrim", "rtrim":
 		return true
 	}
 	for _, prefix := range []string{"attr(", "match(", "split(", "replace(", "substring(", "array("} {

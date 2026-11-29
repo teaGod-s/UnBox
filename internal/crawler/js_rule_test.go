@@ -260,3 +260,71 @@ func TestSetResultFillsVODS(t *testing.T) {
 		t.Fatalf("字段映射错误: %+v", vods[0])
 	}
 }
+
+// 一级 id 已自带 `分类$` 时不得重复前缀（否则详情 fyclass 变成 `分类$分类`）。
+func TestPrefixClassIDSkipsAlreadyPrefixedID(t *testing.T) {
+	rule := &Rule{DetailURL: "/d?cat=fyclass&id=fyid"}
+	if got := prefixClassID("4", rule, "1$abc"); got != "1$abc" {
+		t.Fatalf("got %q, want 1$abc（已带前缀不应重复）", got)
+	}
+	if got := prefixClassID("4", rule, "abc"); got != "4$abc" {
+		t.Fatalf("got %q, want 4$abc", got)
+	}
+}
+
+// 首次请求没有 Referer 时按 drpy2 语义补站点根；显式设置的 Referer 优先。
+func TestFetchAddsSiteReferer(t *testing.T) {
+	var gotReferer, gotCustom string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/a":
+			gotReferer = r.Header.Get("Referer")
+		case "/b":
+			gotCustom = r.Header.Get("Referer")
+		}
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+
+	e := New()
+	src := fmt.Sprintf(`
+function probe() { return fetch(%q); }
+function probe2() { return fetch(%q, {headers: {"Referer": "https://custom.example/"}}); }
+`, srv.URL+"/a", srv.URL+"/b")
+	if err := e.Load(src); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Call("probe"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Call("probe2"); err != nil {
+		t.Fatal(err)
+	}
+	if gotReferer != srv.URL {
+		t.Fatalf("Referer=%q, want %q（缺省应补站点根）", gotReferer, srv.URL)
+	}
+	if gotCustom != "https://custom.example/" {
+		t.Fatalf("显式 Referer 被覆盖: %q", gotCustom)
+	}
+}
+
+// 全局 pdfa/pdfh（非 jsp.*）也必须是节点语义：分享双星等脚本直接写
+// pdfa(html, ".list&&li") 再 pdfh(it, "a&&Text")。
+func TestGlobalPdfaReturnsNodes(t *testing.T) {
+	e := New()
+	src := `function probe() {
+		return pdfa("<ul><li><a href='/1'>甲</a></li><li><a href='/2'>乙</a></li></ul>", "ul&&li")
+			.map(function (it) { return pdfh(it, "a&&Text") + "|" + pdfh(it, "a&&href") });
+	}`
+	if err := e.Load(src); err != nil {
+		t.Fatal(err)
+	}
+	v, err := e.Call("probe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	arr, ok := v.Export().([]any)
+	if !ok || len(arr) != 2 || arr[0] != "甲|/1" || arr[1] != "乙|/2" {
+		t.Fatalf("全局 pdfa 节点链路错误: %#v", v.Export())
+	}
+}

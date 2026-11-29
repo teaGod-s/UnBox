@@ -190,24 +190,23 @@ func parseCallArgs(s string) []string {
 	return out
 }
 
+// installRule 注入全局 pdfh/pdfa/pd。
+//
+// 与 drpy2 的 parseTags.jsp 保持一致：脚本大量使用 `pdfa(html, ".list&&li")`
+// 拿到节点再 `pdfh(node, "a&&Text")`。全局函数若走「返回文本值」的旧实现，
+// 节点链会断（分享双星等站点列表因此为空），所以统一委托 jsp 实现：
+// 末段是取值操作符时返回取值，末段是元素选择器时返回节点外 HTML。
 func (e *Engine) installRule() {
-	doc := func(html string) *goquery.Document {
-		d, _ := goquery.NewDocumentFromReader(strings.NewReader(html))
-		return d
-	}
-	_ = e.vm.Set("pdfh", func(call goja.FunctionCall) goja.Value {
-		values := evalRule(doc(call.Argument(0).String()), call.Argument(1).String())
-		if len(values) == 0 {
-			return goja.Undefined()
-		}
-		return e.vm.ToValue(values[0])
-	})
-	_ = e.vm.Set("pdfa", func(call goja.FunctionCall) goja.Value {
-		return e.vm.ToValue(evalRule(doc(call.Argument(0).String()), call.Argument(1).String()))
-	})
+	_ = e.vm.Set("pdfh", e.jspPick(false))
+	_ = e.vm.Set("pdfa", e.jspPick(true))
+	// pd 保留旧行为：按分隔符拼接全部命中值（部分脚本依赖 `pd(html,sel,"|")`），
+	// 与 pdfh/pdfa 一样复用 evalRule 的取值语义。
 	_ = e.vm.Set("pd", func(call goja.FunctionCall) goja.Value {
-		values := evalRule(doc(call.Argument(0).String()), call.Argument(1).String())
-		join := valueString(call.Argument(2))
-		return e.vm.ToValue(strings.Join(values, join))
+		doc, err := goquery.NewDocumentFromReader(strings.NewReader(call.Argument(0).String()))
+		if err != nil {
+			return e.vm.ToValue("")
+		}
+		values := evalRule(doc, jspNormalizeSelector(call.Argument(1).String()))
+		return e.vm.ToValue(strings.Join(values, valueString(call.Argument(2))))
 	})
 }

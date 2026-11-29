@@ -31,6 +31,8 @@ func (e *Engine) installReq(hc *http.Client) {
 		hc = httpx.NewClient(30 * time.Second)
 	}
 	e.hc = hc
+	// 提前取包级 url.Parse：闭包里局部变量 url 会遮蔽 net/url 包名。
+	parseURL := url.Parse
 	_ = e.vm.Set("req", func(call goja.FunctionCall) goja.Value {
 		rawURL := call.Argument(0).String()
 		url := e.resolveRequestURL(rawURL)
@@ -75,6 +77,14 @@ func (e *Engine) installReq(hc *http.Client) {
 		}
 		if req.Header.Get("User-Agent") == "" {
 			req.Header.Set("User-Agent", crawlerUA)
+		}
+		// drpy2 的 request() 会自动补 Referer=站点根（getHome）：不少站点
+		// 首个请求没有 Referer 会返回指纹校验页/空壳（分享双星等），
+		// 表现为分类列表 0 条。规则/脚本显式设置的 Referer 优先。
+		if req.Header.Get("Referer") == "" {
+			if u, perr := parseURL(url); perr == nil && u.Host != "" {
+				req.Header.Set("Referer", u.Scheme+"://"+u.Host)
+			}
 		}
 		if len(e.cookies) > 0 && req.Header.Get("Cookie") == "" {
 			parts := make([]string, 0, len(e.cookies))

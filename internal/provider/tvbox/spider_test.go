@@ -288,3 +288,22 @@ func TestSpiderHomeCarriesFilterGroups(t *testing.T) {
 		t.Fatalf("Home 未从 rule.filter 挂载筛选组: %+v", sections)
 	}
 }
+
+// push:// 内层是直链媒体才可直接播；网盘/网页分享必须判为非直链，
+// 由 Resolve 给出「暂不支持嗅探播放」的明确错误。
+func TestDirectMediaURL(t *testing.T) {
+	cases := map[string]bool{
+		"https://cdn.example.com/a.m3u8":          true,
+		"https://cdn.example.com/a.m3u8?k=1":      true,
+		"https://cdn.example.com/v.mp4":           true,
+		"https://pan.quark.cn/s/35f21c5c4457":     false,
+		"https://www.example.com/play/11982.html": false,
+		"push://https://cdn.example.com/a.m3u8":   false,
+		"ftp://cdn.example.com/a.mp4":             false,
+	}
+	for raw, want := range cases {
+		if got := directMediaURL(raw); got != want {
+			t.Errorf("directMediaURL(%q)=%v, want %v", raw, got, want)
+		}
+	}
+}

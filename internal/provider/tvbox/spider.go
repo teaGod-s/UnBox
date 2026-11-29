@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"path"
 	"strings"
 	"sync"
@@ -299,9 +300,36 @@ func (p *Spider) Resolve(ctx context.Context, epID string) (player.Stream, error
 	playURL, err := p.engine.VodPlay(episode.Source, episode.URL)
 	p.mu.Unlock()
 	if err == nil && strings.TrimSpace(playURL) != "" {
-		episode.URL = playURL
+		if strings.HasPrefix(playURL, "push://") {
+			// drpy2 的 push:// 表示「把网页推给播放器嗅探」。UnBox 没有嗅探链路：
+			// 内层是直链媒体就剥掉前缀直接播，否则（网盘分享页/网页）明确报错，
+			// 不要把一个 push:// 地址丢给代理/播放器去糊里糊涂失败。
+			inner := strings.TrimPrefix(playURL, "push://")
+			if directMediaURL(inner) {
+				episode.URL = inner
+			} else {
+				return player.Stream{}, fmt.Errorf("该线路是网盘/网页分享（%s），UnBox 暂不支持嗅探播放，请换其他线路", originOf(inner))
+			}
+		} else {
+			episode.URL = playURL
+		}
 	}
 	return player.Stream{URL: episode.URL, Kind: kindForURL(episode.URL), Headers: map[string]string{"Referer": originOf(spiderScriptURL(p.site))}}, nil
+}
+
+// directMediaURL 判断地址是否是能直接交给播放器的媒体文件/流。
+func directMediaURL(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return false
+	}
+	path := strings.ToLower(u.Path)
+	for _, ext := range []string{".m3u8", ".mp4", ".m4v", ".flv", ".ts", ".m2ts", ".mkv", ".webm", ".mp3", ".m4a", ".aac", ".flac"} {
+		if strings.HasSuffix(path, ext) {
+			return true
+		}
+	}
+	return false
 }
 
 func spiderItems(vods []crawler.Vod) []provider.Item {

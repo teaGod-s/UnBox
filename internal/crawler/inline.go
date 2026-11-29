@@ -33,8 +33,13 @@ func (e *Engine) extractVods(kind string, html string, rule *Rule, fyclass strin
 // prefixClassID 复刻 drpy2 分类列表的 `分类$链接` id 语义：有 detailUrl 时，
 // 列表 id 首段要带当前分类，详情请求才能填对 fyclass。
 // 搜索/首页不带前缀（drpy2 对应解析路径不拼 MY_CATE）。
+// id 已自带 `分类$`（一级字段写成 cat+id）时不再重复前缀，
+// 否则会变成 `分类$分类$id`，把详情 fyclass 撑错。
 func prefixClassID(fyclass string, rule *Rule, id string) string {
 	if fyclass == "" || id == "" || rule == nil || rule.DetailURL == "" {
+		return id
+	}
+	if strings.Contains(id, "$") {
 		return id
 	}
 	return fyclass + "$" + id

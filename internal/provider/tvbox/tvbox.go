@@ -158,11 +158,47 @@ func (p *Provider) Resolve(ctx context.Context, epID string) (player.Stream, err
 			return player.Stream{}, fmt.Errorf("剧集不存在: %s", epID)
 		}
 	}
+	playURL := strings.TrimSpace(ep.URL)
+	if !playableAddress(playURL) {
+		// 部分私有接口的剧集字段不是 URL，而是自家客户端的解析令牌
+		// （如分享迷你的 "PAN1-xxxx"）。这种地址交给 mpv 只会弹出窗口无画面，
+		// 这里提前给出可定位的提示。
+		return player.Stream{}, fmt.Errorf("剧集地址不是可播放链接（%s），该站点可能需要配套客户端解析，请换线路或其他源", shortToken(playURL))
+	}
 	return player.Stream{
-		URL:     ep.URL,
-		Kind:    kindForURL(ep.URL),
+		URL:     playURL,
+		Kind:    kindForURL(playURL),
 		Headers: map[string]string{"Referer": originOf(p.site.API)},
 	}, nil
+}
+
+// playableAddress 判断剧集地址是否是播放器能直接打开的地址。
+func playableAddress(raw string) bool {
+	if raw == "" {
+		return false
+	}
+	// 协议相对地址按 https 处理。
+	if strings.HasPrefix(raw, "//") {
+		raw = "https:" + raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "http", "https", "rtmp", "rtmps", "rtsp", "rtsps", "file":
+		return true
+	}
+	return false
+}
+
+// shortToken 截断异常地址用于报错展示（令牌可能很长）。
+func shortToken(raw string) string {
+	runes := []rune(raw)
+	if len(runes) <= 24 {
+		return raw
+	}
+	return string(runes[:24]) + "…"
 }
 
 // toItems 把 cmsVideo 映射为 provider.Item。

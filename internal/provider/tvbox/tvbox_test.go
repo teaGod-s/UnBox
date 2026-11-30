@@ -25,7 +25,7 @@ func newTestProvider(t *testing.T) *Provider {
 				{"vod_id":2,"vod_name":"剧集B","type_id":20,"type_name":"电视剧"}
 			]}`))
 		case "detail":
-			w.Write([]byte(`{"code":1,"list":[{"vod_id":1,"vod_name":"电影A","vod_content":"简介","vod_year":"2026","vod_area":"大陆","type_name":"电影","vod_play_from":"x$$$y","vod_play_url":"第01集$a#第02集$b$$$第01集$c"}]}`))
+			w.Write([]byte(`{"code":1,"list":[{"vod_id":1,"vod_name":"电影A","vod_content":"简介","vod_year":"2026","vod_area":"大陆","type_name":"电影","vod_play_from":"x$$$y","vod_play_url":"第01集$https://cdn.test/1.m3u8#第02集$https://cdn.test/2.m3u8$$$第01集$https://cdn.test/3.m3u8"}]}`))
 		default:
 			http.Error(w, "bad ac", 400)
 		}
@@ -92,7 +92,7 @@ func TestProviderDetailAndResolve(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resolve 失败: %v", err)
 	}
-	if st.URL != "b" || st.Kind != player.StreamHLS {
+	if st.URL != "https://cdn.test/2.m3u8" || st.Kind != player.StreamHLS {
 		t.Fatalf("Resolve 错误: %+v", st)
 	}
 	if st.Headers["Referer"] == "" {
@@ -117,3 +117,22 @@ func TestKindForURLClassifiesTransportStream(t *testing.T) {
 var _ provider.Provider = (*Provider)(nil)
 var _ provider.Provider = (*Spider)(nil)
 var _ provider.Provider = (*Drpy)(nil)
+
+// 私有接口的剧集字段可能是客户端解析令牌（分享迷你 "PAN1-…"），
+// 不是 URL；这种地址不能交给播放器（mpv 会弹窗无画面）。
+func TestPlayableAddress(t *testing.T) {
+	cases := map[string]bool{
+		"https://cdn.example.com/a.m3u8":           true,
+		"http://cdn.example.com/v.mp4":             true,
+		"rtmp://live.example.com/app/stream":       true,
+		"//cdn.example.com/a.m3u8":                 true,
+		"PAN1--PJAwMTAPAI7759b4Tmcnmsvar8wNGbl08y": false,
+		"第1集": false,
+		"":    false,
+	}
+	for raw, want := range cases {
+		if got := playableAddress(raw); got != want {
+			t.Errorf("playableAddress(%q)=%v, want %v", raw, got, want)
+		}
+	}
+}

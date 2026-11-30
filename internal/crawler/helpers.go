@@ -160,6 +160,21 @@ func (e *Engine) installHelpers() {
 		_ = vod.Set("vod_play_from", "线路")
 		return result
 	})
+	// setResult2 是 drpy2 的另一种列表收尾：入参是 {list:[...]} 整体结果对象，
+	// 直接把 list 写进 VODS（分享豆瓣等脚本用它）。
+	_ = e.vm.Set("setResult2", func(call goja.FunctionCall) goja.Value {
+		list := goja.Value(e.vm.ToValue([]any{}))
+		if len(call.Arguments) > 0 {
+			if arg := call.Argument(0); arg != nil && !goja.IsUndefined(arg) && !goja.IsNull(arg) {
+				if v := arg.ToObject(e.vm).Get("list"); v != nil && !goja.IsUndefined(v) && !goja.IsNull(v) {
+					list = v
+				}
+			}
+		}
+		_ = e.vm.Set("VODS", list)
+		return list
+	})
+
 	// http(url, opts) 是 FongMi 脚本里的另一个取正文原语（等价于 fetch）：
 	// 真实脚本会写 `this.content = http(url, {headers:{Referer: ...}})`。
 	// 不改名注入，脚本会直接报 `ReferenceError: http is not defined`。

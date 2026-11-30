@@ -78,6 +78,12 @@ func (e *Engine) installReq(hc *http.Client) {
 		if req.Header.Get("User-Agent") == "" {
 			req.Header.Set("User-Agent", crawlerUA)
 		}
+		// 脚本常用 Host 头做域名伪装（豆瓣 frodo.douban.com 等）。Go 的
+		// http.Request 不认 Header["Host"]，必须写到 req.Host 才会发到线上。
+		if host := req.Header.Get("Host"); host != "" {
+			req.Host = host
+			req.Header.Del("Host")
+		}
 		// drpy2 的 request() 会自动补 Referer=站点根（getHome）：不少站点
 		// 首个请求没有 Referer 会返回指纹校验页/空壳（分享双星等），
 		// 表现为分类列表 0 条。规则/脚本显式设置的 Referer 优先。

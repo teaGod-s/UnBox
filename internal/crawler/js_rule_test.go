@@ -328,3 +328,66 @@ func TestGlobalPdfaReturnsNodes(t *testing.T) {
 		t.Fatalf("全局 pdfa 节点链路错误: %#v", v.Export())
 	}
 }
+
+// drpy2 的 oheaders：init/pre 时把 rule.headers 深拷贝挂到全局，脚本用它设请求头。
+func TestOHeadersFromRuleHeaders(t *testing.T) {
+	e := New()
+	src := `var rule = {
+		host: "http://example.test",
+		headers: {"User-Agent": "UA-test"},
+		一级: $js.toString(() => {
+			VODS = [{ vod_id: oheaders["User-Agent"], vod_name: "甲" }];
+		}),
+	}`
+	if err := e.Load(src); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Init(); err != nil {
+		t.Fatal(err)
+	}
+	vods, err := e.VodCategory("1", 1)
+	if err != nil || len(vods) != 1 || vods[0].VodID != "UA-test" {
+		t.Fatalf("vods=%+v err=%v（oheaders 未注入）", vods, err)
+	}
+}
+
+// setResult2：入参是 {list:[...]}，直接把 list 写进 VODS。
+func TestSetResult2FillsVODS(t *testing.T) {
+	e := New()
+	src := `var rule = {
+		host: "http://example.test",
+		一级: $js.toString(() => {
+			setResult2({ list: [{ vod_id: "a1", vod_name: "甲" }, { vod_id: "a2", vod_name: "乙" }] });
+		}),
+	}`
+	if err := e.Load(src); err != nil {
+		t.Fatal(err)
+	}
+	vods, err := e.VodCategory("1", 1)
+	if err != nil || len(vods) != 2 || vods[1].VodName != "乙" {
+		t.Fatalf("vods=%+v err=%v（setResult2 未写入 VODS）", vods, err)
+	}
+}
+
+// 脚本用 Host 头做域名伪装（豆瓣 frodo.douban.com 等）：Go 必须写 req.Host，
+// 只放 Header 里不会发到线上。
+func TestReqHonorsHostHeader(t *testing.T) {
+	var gotHost string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotHost = r.Host
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+
+	e := New()
+	src := fmt.Sprintf(`function probe() { return fetch(%q, {headers: {"Host": "frodo.douban.com"}}); }`, srv.URL)
+	if err := e.Load(src); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Call("probe"); err != nil {
+		t.Fatal(err)
+	}
+	if gotHost != "frodo.douban.com" {
+		t.Fatalf("Host=%q, want frodo.douban.com（Host 头未被应用到请求）", gotHost)
+	}
+}

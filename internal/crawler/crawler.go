@@ -259,6 +259,10 @@ func (e *Engine) Init() error {
 	if e.initialized {
 		return nil
 	}
+	// drpy2 在 pre() 里定义 oheaders = deepCopy(rule.headers)：规则脚本普遍写
+	// `fetch_params.headers = oheaders` 再 fetch。缺了它会 ReferenceError，
+	// 被脚本 try/catch 吞掉后表现为空列表（分享豆瓣等）。
+	e.installOHeaders()
 	if hasFunction(e, "init") {
 		// FongMi js0 的 init 需要一个参数；不传会让脚本里
 		// `ext.match(...)` / `ext.indexOf(...)` 抛 TypeError。
@@ -268,6 +272,28 @@ func (e *Engine) Init() error {
 	}
 	e.initialized = true
 	return nil
+}
+
+// installOHeaders 把 rule.headers 的深拷贝挂到全局 oheaders（drpy2 语义）。
+func (e *Engine) installOHeaders() {
+	if e == nil || e.vm == nil {
+		return
+	}
+	value := e.vm.Get("rule")
+	if value == nil || goja.IsUndefined(value) || goja.IsNull(value) {
+		return
+	}
+	obj, ok := value.(*goja.Object)
+	if !ok {
+		return
+	}
+	hv := obj.Get("headers")
+	if hv == nil || goja.IsUndefined(hv) || goja.IsNull(hv) {
+		_ = e.vm.Set("oheaders", e.vm.NewObject())
+		return
+	}
+	// Export 后重新 ToValue，得到与 rule.headers 解耦的深拷贝。
+	_ = e.vm.Set("oheaders", e.vm.ToValue(hv.Export()))
 }
 
 // SetExt 记下站点 ext，供 init(ext) 使用。

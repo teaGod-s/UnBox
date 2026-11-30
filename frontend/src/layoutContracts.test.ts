@@ -298,3 +298,20 @@ describe('筛选弹层可读性契约', () => {
     expect(card![0]).toMatch(/-webkit-backdrop-filter:\s*blur\(/)
   })
 })
+
+describe('设置页历史下拉开合契约', () => {
+  // 三个「历史」下拉必须共享一套开合：同时只展开一个，点外部/按 Esc 全部收起。
+  // 之前各自为政，能同时展开三个并互相重叠，点空白也不消失。
+  it('三个历史按钮走互斥开合，并注册外部点击/Esc 收起', () => {
+    expect(app).toContain("toggleSourceHistory('vod')")
+    expect(app).toContain("toggleSourceHistory('live')")
+    expect(app).toContain("toggleSourceHistory('tls')")
+    expect(app).toContain('function closeSourceHistory()')
+    expect(app).toContain('function toggleSourceHistory(kind: SourceHistoryKind)')
+    expect(app).toMatch(/document\.addEventListener\('click', onSourceHistoryDocClick\)/)
+    expect(app).toMatch(/e\.key === 'Escape'/)
+    expect(app).toMatch(/el\?\.closest\('\.history-dropdown, \.src-history-toggle'\)/)
+    const toggles = app.match(/class="src-history-toggle"/g) ?? []
+    expect(toggles.length).toBe(3)
+  })
+})

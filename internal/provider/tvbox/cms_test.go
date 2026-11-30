@@ -175,3 +175,13 @@ func TestVideolistFilteredOmitsEmptyFilter(t *testing.T) {
 		t.Fatal("空 filter 不应出现在查询串中")
 	}
 }
+
+// 苹果CMS 关闭采集时接口返回纯文本 "closed"：要给出可读原因，
+// 而不是 json 解析失败的 invalid character。
+func TestDecodeCMSJSONClosed(t *testing.T) {
+	var dst map[string]any
+	err := decodeCMSJSON([]byte("closed"), &dst)
+	if err == nil || !strings.Contains(err.Error(), "已关闭采集接口") {
+		t.Fatalf("err=%v", err)
+	}
+}

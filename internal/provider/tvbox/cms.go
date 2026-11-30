@@ -123,6 +123,10 @@ func decodeCMSJSON(raw []byte, dst any) error {
 	if len(trimmed) > 0 && trimmed[0] == '<' {
 		return fmt.Errorf("源站返回了网页而不是 JSON 接口（开头为 %q），该站点 api 可能已失效或被拦截", headSnippet(trimmed))
 	}
+	// 苹果CMS 关闭采集开关时，接口会返回纯文本 "closed"（飘零天涯等）。
+	if strings.EqualFold(string(trimmed), "closed") {
+		return fmt.Errorf("该站点已关闭采集接口（响应 closed），请换源或等待站点恢复")
+	}
 	return json.Unmarshal(trimmed, dst)
 }
 

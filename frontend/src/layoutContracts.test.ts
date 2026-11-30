@@ -167,7 +167,8 @@ describe('证书一键豁免契约', () => {
   it('设置页的豁免列表走历史配置同款下拉，添加后自动展开', () => {
     expect(app).toContain('豁免历史')
     expect(app).toContain('收起历史')
-    expect(app).toContain('showTLSHistory.value = true')
+    // 三个历史下拉共用单一开合状态：添加豁免后把当前展开项切到 tls。
+    expect(app).toContain("sourceHistoryOpen.value = 'tls'")
   })
 })
 

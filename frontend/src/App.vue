@@ -703,6 +703,26 @@ function toggleSearchHistory() {
   searchHistoryExpanded.value = !searchHistoryExpanded.value
 }
 
+// 与设置页历史下拉同款交互：展开后点下拉框/箭头之外任意位置或按 Esc 收起。
+function onSearchHistoryDocClick(e: MouseEvent) {
+  const el = e.target as Element | null
+  if (el?.closest('.history-dropdown, .search-history-toggle')) return
+  searchHistoryExpanded.value = false
+}
+function onSearchHistoryKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape') searchHistoryExpanded.value = false
+}
+// 只在展开时监听：监听在本次点击派发结束后才挂上，不会立刻把自己关掉。
+watch(searchHistoryExpanded, (open) => {
+  if (open) {
+    document.addEventListener('click', onSearchHistoryDocClick)
+    document.addEventListener('keydown', onSearchHistoryKeydown)
+  } else {
+    document.removeEventListener('click', onSearchHistoryDocClick)
+    document.removeEventListener('keydown', onSearchHistoryKeydown)
+  }
+})
+
 async function deleteVodFavorite(favorite: VodFavoriteInfo) {
   try {
     await ShellService.RemoveVodFavorite(favorite.Site, favorite.VodID)

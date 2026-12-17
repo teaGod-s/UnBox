@@ -139,6 +139,17 @@ describe('搜索历史下拉框契约', () => {
     expect(app).toMatch(/class="history-dropdown" :style="searchHistoryDropdownStyle"/)
     expect(app).toContain('width: `${box.clientWidth}px`')
   })
+
+  // 与设置页历史下拉同款交互：展开后点下拉框/箭头之外的任意位置或按 Esc 收起；
+  // 只在展开时挂监听，避免常驻 document 监听影响其他页面。
+  it('点外部/按 Esc 收起', () => {
+    expect(app).toContain('function onSearchHistoryDocClick')
+    expect(app).toMatch(/el\?\.closest\('\.history-dropdown, \.search-history-toggle'\)/)
+    expect(app).toContain("document.addEventListener('click', onSearchHistoryDocClick)")
+    expect(app).toContain("document.removeEventListener('click', onSearchHistoryDocClick)")
+    expect(app).toContain('function onSearchHistoryKeydown')
+    expect(app).toContain('watch(searchHistoryExpanded,')
+  })
 })
 
 describe('浮层主题契约', () => {

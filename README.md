@@ -16,6 +16,10 @@
   <img src="https://img.shields.io/badge/License-MIT-green" alt="License" />
 </p>
 
+<p align="center">
+  <b>中文</b> | <a href="README_EN.md">English</a>
+</p>
+
 UnBox 是一个面向电视盒子 / IPTV 用户的桌面播放器，支持 TVBox 单线路源、
 FongMi 多线路源（CMS JSON、drpy 服务、FongMi js0 爬虫）与 M3U / TXT 直播源。
 无需部署服务、无需配置 Go / Node 环境，下载对应平台的安装包即可使用。
@@ -67,7 +71,7 @@ UnBox 支持两类点播源，导入方式一致（设置页粘贴地址即可�
 |---------|----------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------|
 | Windows | `.exe`（NSIS 安装程序或便携版）· **amd64 / arm64** | 安装程序内嵌 mpv，装好即可播 HEVC / RTMP；**便携版是单文件、不含 mpv**，播这类内容需另行获取（应用内可直接下载） |
 | macOS   | `.zip`（内含 `.app`，**arm64 + amd64 通用**）      | 解压拖入「应用程序」；HEVC 需 `brew install mpv`                                                                        |
-| Linux   | `.deb`（Ubuntu / Debian）或 `.AppImage`            | `.deb` 双击安装并自动依赖 mpv，AppImage 加执行权限直接运行；AppImage 播放 HEVC / MKV / RTMP 等需 `sudo apt install mpv` |
+| Linux   | `.deb`（Ubuntu / Debian）或 `.AppImage` · **amd64 / arm64** | `.deb` 双击安装并自动依赖 mpv，AppImage 加执行权限直接运行；AppImage 播放 HEVC / MKV / RTMP 等需 `sudo apt install mpv` |
 
 > ⚠️ **Windows 首次运行提示**：安装包暂未做代码签名，首次双击 `.exe`（安装程序或便携版）时
 > SmartScreen 会弹出「Windows 已保护你的电脑 / 发布者未知」。点「**更多信息**」→「**仍要运行**」
@@ -87,7 +91,7 @@ UnBox 支持两类点播源，导入方式一致（设置页粘贴地址即可�
 |---------|-----------------------------|--------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------|
 | Windows | amd64 / arm64               | Windows 10 1809+                                             | WebView2（安装包内置引导安装）；NSIS 安装包内嵌 mpv                                                                |
 | macOS   | amd64 + arm64（通用二进制） | macOS 12 Monterey+                                           | 系统内置 WKWebView；HEVC 需 `brew install mpv`                                                                     |
-| Linux   | amd64                       | Ubuntu 24.04+ / Debian 13+（需 GTK4 ≥ 4.14 + WebKitGTK 6.0） | `libgtk-4-1`、`libwebkitgtk-6.0-4`、`gstreamer1.0-libav`、`gstreamer1.0-plugins-bad`、`mpv`（`.deb` 自动声明依赖） |
+| Linux   | amd64 / arm64               | Ubuntu 24.04+ / Debian 13+（需 GTK4 ≥ 4.14 + WebKitGTK 6.0） | `libgtk-4-1`、`libwebkitgtk-6.0-4`、`gstreamer1.0-libav`、`gstreamer1.0-plugins-bad`、`mpv`（`.deb` 自动声明依赖） |
 
 > WebView2 Runtime 支持 Windows 10 1809+ 的 arm64 构建版本，故 Windows 两架构最低版本一致。
 
@@ -136,8 +140,8 @@ mise run build:linux    # 或 build:win / build:mac
 ```
 
 发布打包走 [GitHub Actions](.github/workflows/release.yml)：推送 `v*` 标签后，
-按 Linux amd64、Windows amd64/arm64、macOS universal 四个目标构建，并自动创建
-Release 挂载产物。
+按 Linux amd64/arm64、Windows amd64/arm64、macOS universal 五个目标构建，
+并自动创建 Release 挂载产物。
 
 ## 🧱 技术栈
 

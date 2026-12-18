@@ -1,4 +1,4 @@
-# Handoff — 当前状态与待办（2026-10-31 更新）
+# Handoff — 当前状态与待办（2026-12-18 更新）
 
 接手时先读 `AGENTS.md` 建立上下文，再读本文件了解进度与卡点。
 
@@ -335,11 +335,13 @@
   `MEDIA_ERROR`/`NETWORK_ERROR` 先原地重试（各自设上限），耗尽再 fallback；mpegts.js
   网络错误 `unload()+load()` 重试。fallback 携带 `currentTime`，mpv 从断点 `Seek`
   续播（seek 失败非致命）。Linux 无 MSE，不受影响。
-- **Linux arm64 出包：尝试后放弃**（`f48d976f` → `bb0a2892`，09-05，含于 v0.4.5）：
-  试图让 stock build.sh 直接编 arm64，但它构建仓库根 `.`（`cmd/unbox` 才是 main），
-  `go build -o X .` 退出码 0 却只产几十 KB ar 归档，deb 无可执行文件。遂移除 Linux
-  arm64；现矩阵四目标：Linux amd64、Windows amd64/arm64、macOS universal。恢复需先改
-  `build/docker/build.sh` / `Dockerfile.cross`，暂不值得。
+- **Linux arm64 出包：尝试后放弃 → 已恢复**（尝试 `f48d976f` → `bb0a2892`，09-05；
+  恢复 `3f2c308c`，2026-12-17）：当时试图让 stock build.sh 直接编 arm64，但它构建
+  仓库根 `.`（`cmd/unbox` 才是 main），`go build -o X .` 退出码 0 却只产几十 KB ar
+  归档，deb 无可执行文件，遂移除。2026-12 改走 GitHub 官方 arm runner
+  （`ubuntu-24.04-arm`，公开仓库免费）**原生编译**恢复，现矩阵五目标：Linux
+  amd64/arm64、Windows amd64/arm64、macOS universal。**交叉编译的坑仍然成立**
+  （wails-cross / stock build.sh 没改），别再走 Docker 交叉路线。
 - **M3 本地媒体库**（基础 merge `adcc8f3e`，首帧海报后续提交合入 `master`，09-06/07，
   v0.4.5 之后，尚未发版）：
   自底向上：`store` 媒体库目录/条目表（`f8d94716`）→ `library` 递归扫描 + 片名清洗/

@@ -182,7 +182,10 @@ function requestFullscreen(el: HTMLElement): void {
 }
 
 function exitFullscreen(): void {
-  const element = video.value as (HTMLVideoElement & { webkitExitFullscreen?: () => void }) | null
+  const element = video.value as (HTMLVideoElement & {
+    webkitDisplayingFullscreen?: boolean
+    webkitExitFullscreen?: () => void
+  }) | null
   if (element?.webkitDisplayingFullscreen) {
     element.webkitExitFullscreen?.()
     return

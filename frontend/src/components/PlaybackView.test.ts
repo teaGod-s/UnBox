@@ -427,6 +427,33 @@ describe('PlaybackView', () => {
     expect(request).toHaveBeenCalled()
   })
 
+  it('WebKit 不支持容器全屏 API 时使用原生视频全屏', async () => {
+    const wrapper = await mountView()
+    const video = wrapper.find('video').element as HTMLVideoElement & {
+      webkitEnterFullscreen?: () => void
+      webkitExitFullscreen?: () => void
+    }
+    const box = video.parentElement as HTMLElement
+    const enterFullscreen = vi.fn()
+    const exitFullscreen = vi.fn()
+    let displayingFullscreen = false
+    Object.defineProperty(box, 'requestFullscreen', { configurable: true, value: undefined })
+    video.webkitEnterFullscreen = enterFullscreen
+    video.webkitExitFullscreen = exitFullscreen
+    Object.defineProperty(video, 'webkitDisplayingFullscreen', {
+      configurable: true,
+      get: () => displayingFullscreen,
+    })
+
+    await wrapper.find('button[aria-label="全屏"]').trigger('click')
+    expect(enterFullscreen).toHaveBeenCalled()
+    displayingFullscreen = true
+    video.dispatchEvent(new Event('webkitbeginfullscreen'))
+    await nextTick()
+    await wrapper.find('button[aria-label="退出全屏"]').trigger('click')
+    expect(exitFullscreen).toHaveBeenCalled()
+  })
+
   it('loading 为真时显示加载层（仅转圈，加载文案由软件底部 toast 承担）', async () => {
     const wrapper = mount(PlaybackView, { props: { plan: null, loading: true } })
     expect(wrapper.find('.player-loading').exists()).toBe(true)
@@ -493,6 +520,34 @@ describe('PlaybackView', () => {
     } finally {
       Object.defineProperty(document, 'pictureInPictureEnabled', { configurable: true, value: undefined })
       delete (HTMLVideoElement.prototype as unknown as Record<string, unknown>).requestPictureInPicture
+    }
+  })
+
+  it('WebKit 画中画按钮可切换进入和退出', async () => {
+    const setPresentationMode = vi.fn()
+    Object.defineProperty(HTMLVideoElement.prototype, 'webkitSetPresentationMode', {
+      configurable: true,
+      value: setPresentationMode,
+    })
+    try {
+      const wrapper = await mountView()
+      const video = wrapper.find('video').element as HTMLVideoElement & {
+        webkitPresentationMode?: string
+      }
+      const button = wrapper.find('button[aria-label="画中画"]')
+      expect(button.exists()).toBe(true)
+
+      await button.trigger('click')
+      expect(setPresentationMode).toHaveBeenLastCalledWith('picture-in-picture')
+      video.webkitPresentationMode = 'picture-in-picture'
+      video.dispatchEvent(new Event('webkitpresentationmodechanged'))
+      await nextTick()
+      expect(wrapper.find('button[aria-label="退出画中画"]').exists()).toBe(true)
+
+      await wrapper.find('button[aria-label="退出画中画"]').trigger('click')
+      expect(setPresentationMode).toHaveBeenLastCalledWith('inline')
+    } finally {
+      delete (HTMLVideoElement.prototype as unknown as Record<string, unknown>).webkitSetPresentationMode
     }
   })
 

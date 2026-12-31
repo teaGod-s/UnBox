@@ -314,7 +314,8 @@
     emoji 字体；进度/音量条去掉原生不透明轨道，改半透明轨道 + 白色滑块。
   - 倍速是自绘按钮 + 弹出菜单（原生 select 无法与其它按钮统一观感）。
   - 画中画按钮只在 WebView 支持时出现（Chromium 标准 API / WebKit 的
-    webkitSetPresentationMode）。
+    webkitSetPresentationMode）；WebKit 模式需用 `webkitPresentationMode` 变化事件同步状态，
+    退出时切回 `inline`。
   - **坑**：`.player-controls` 是 `pointer-events: none` 覆盖层，必须把每个交互元素
     单独放行；先后漏掉过 `select` 与倍速菜单 `.rate-menu`，都表现为点击穿透到
     `<video>`、点控件却触发了播放/暂停。放行清单目前是 `button` / `input` /
@@ -325,6 +326,8 @@
     避免旋转后溢出被裁。旋转只作用于 `<video>`，控件与工具按钮保持水平。
   - 全屏由自绘按钮请求整个 `.playback-view` 容器，控件与工具按钮留在画面内；另支持双击
     画面与快捷键（空格/K 播放暂停、←/→ 前后 5 秒、F 全屏）。
+    macOS 内嵌 WebKit 不支持容器全屏 API 时，回退到视频原生全屏
+    (`webkitEnterFullscreen`)，并监听 WebKit 专属全屏事件。
   - 流就绪（canplay）后自动起播，不再需要手动点一次播放；自动切集/换源后画面能接着播。
   - 切集/换源时不再预先清空 `vodPlaybackPlan`：清空会卸载 `<video>`，导致全屏退出、
     画面黑屏，且新流不自动播放。新计划就绪后直接替换，失败时由 catch 清空。

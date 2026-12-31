@@ -154,14 +154,16 @@ function requestAutoplay() {
 function onFullscreenChange() {
   const element = video.value
   const box = element?.parentElement
-  if (element && box && document.fullscreenElement === element) {
+  const nativeFullscreen = !!element && 'webkitDisplayingFullscreen' in element &&
+    Boolean((element as HTMLVideoElement & { webkitDisplayingFullscreen?: boolean }).webkitDisplayingFullscreen)
+  if (element && box && fullscreenElement() === element && !nativeFullscreen) {
     const request = box.requestFullscreen?.bind(box)
     if (request) {
       const result = request()
       if (result && typeof result.catch === 'function') result.catch(() => {})
     }
   }
-  isFullscreen.value = !!box && fullscreenElement() === box
+  isFullscreen.value = (!!box && fullscreenElement() === box) || nativeFullscreen
   applyRotation()
 }
 
@@ -180,6 +182,11 @@ function requestFullscreen(el: HTMLElement): void {
 }
 
 function exitFullscreen(): void {
+  const element = video.value as (HTMLVideoElement & { webkitExitFullscreen?: () => void }) | null
+  if (element?.webkitDisplayingFullscreen) {
+    element.webkitExitFullscreen?.()
+    return
+  }
   const doc = document as Document & { webkitExitFullscreen?: () => void }
   const exit = document.exitFullscreen?.bind(document) ?? doc.webkitExitFullscreen?.bind(doc)
   exit?.()
@@ -260,11 +267,16 @@ function onRateUpdate(): void {
 async function togglePictureInPicture(): Promise<void> {
   const element = video.value as (HTMLVideoElement & {
     webkitSetPresentationMode?: (mode: string) => void
+    webkitPresentationMode?: string
   }) | null
   if (!element) return
   try {
     if (document.pictureInPictureElement === element && document.exitPictureInPicture) {
       await document.exitPictureInPicture()
+      return
+    }
+    if (element.webkitSetPresentationMode && (pipActive.value || element.webkitPresentationMode === 'picture-in-picture')) {
+      element.webkitSetPresentationMode('inline')
       return
     }
     const request = element.requestPictureInPicture?.bind(element)
@@ -276,12 +288,22 @@ async function togglePictureInPicture(): Promise<void> {
 function onEnterPictureInPicture(): void { pipActive.value = true }
 function onLeavePictureInPicture(): void { pipActive.value = false }
 
+function onWebkitPresentationModeChange(event: Event): void {
+  const element = event.currentTarget as HTMLVideoElement & { webkitPresentationMode?: string }
+  pipActive.value = element.webkitPresentationMode === 'picture-in-picture'
+}
+
+function onWebkitBeginFullscreen(): void { isFullscreen.value = true }
+function onWebkitEndFullscreen(): void { isFullscreen.value = false }
+
 // detectPictureInPicture 判断当前 WebView 是否支持画中画：Chromium 用标准 API，
 // WebKit（Safari / WebKitGTK）走 webkitSetPresentationMode。
 function detectPictureInPicture(): void {
   if (typeof HTMLVideoElement === 'undefined') return
   const doc = document as Document & { pictureInPictureEnabled?: boolean }
-  const webkit = 'webkitSetPresentationMode' in HTMLVideoElement.prototype
+  const webkit = typeof (HTMLVideoElement.prototype as HTMLVideoElement & {
+    webkitSetPresentationMode?: (mode: string) => void
+  }).webkitSetPresentationMode === 'function'
   const standard = doc.pictureInPictureEnabled === true && 'requestPictureInPicture' in HTMLVideoElement.prototype
   pipSupported.value = webkit || standard
 }
@@ -348,8 +370,19 @@ function onSeekLeave(): void {
 function toggleFullscreen(): void {
   const box = video.value?.parentElement
   if (!box) return
-  if (fullscreenElement()) exitFullscreen()
-  else requestFullscreen(box)
+  const element = video.value as (HTMLVideoElement & {
+    webkitDisplayingFullscreen?: boolean
+    webkitEnterFullscreen?: () => void
+  }) | null
+  if (fullscreenElement() || element?.webkitDisplayingFullscreen) {
+    exitFullscreen()
+    return
+  }
+  if (!box.requestFullscreen && !('webkitRequestFullscreen' in box)) {
+    element?.webkitEnterFullscreen?.()
+    return
+  }
+  requestFullscreen(box)
 }
 
 // onKeydown 补回原生控件提供的常用快捷键（自绘控件后浏览器不再代劳）。
@@ -543,11 +576,13 @@ onMounted(() => {
   detectPictureInPicture()
   document.addEventListener('click', onDocumentClick)
   document.addEventListener('fullscreenchange', onFullscreenChange)
+  document.addEventListener('webkitfullscreenchange', onFullscreenChange)
   window.addEventListener('resize', applyRotation)
 })
 onBeforeUnmount(() => {
   document.removeEventListener('click', onDocumentClick)
   document.removeEventListener('fullscreenchange', onFullscreenChange)
+  document.removeEventListener('webkitfullscreenchange', onFullscreenChange)
   window.removeEventListener('resize', applyRotation)
   cleanup()
 })
@@ -570,6 +605,9 @@ onBeforeUnmount(() => {
       @seeked="seeking = false"
       @enterpictureinpicture="onEnterPictureInPicture"
       @leavepictureinpicture="onLeavePictureInPicture"
+      @webkitpresentationmodechanged="onWebkitPresentationModeChange"
+      @webkitbeginfullscreen="onWebkitBeginFullscreen"
+      @webkitendfullscreen="onWebkitEndFullscreen"
       @dblclick="onVideoDblClick"
       @click="onVideoClick"
       @error="onVideoError" />

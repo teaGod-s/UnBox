@@ -30,6 +30,7 @@ FongMi 多线路源（CMS JSON、drpy 服务、FongMi js0 爬虫）与 M3U / TXT
 - **本地媒体库**：添加本地目录并递归扫描视频，支持海报 / 片名展示、无海报时自动抓取视频首帧、断点续播与统一播放入口。
 - **智能播放路由**：H.264 走内置 Web 播放器（hls.js / mpegts.js / 原生 `<video>`），
   HEVC / RTMP / MKV 等本地容器自动切换到外部 mpv；MP4 / M4V / WebM 优先使用内置 Web 播放。
+- **原生窗口播放体验**：Web 播放器支持自绘控件、画面旋转、全屏与画中画；macOS WKWebView 已适配系统全屏和画中画。
 - **断点续播**：自动记录观看进度与历史，首页一键接着看。
 - **播放设置**：设置页可开启自动切集、自动换源与下一集预载。自动换源在播放出错、
   持续缓冲 30 秒、或线路在准备阶段就起不来（如指向 B站/腾讯/爱奇艺 平台页面）时，
@@ -52,7 +53,7 @@ UnBox 支持两类点播源，导入方式一致（设置页粘贴地址即可�
 
 | 类型                | 结构                                | 支持的站点                                                          |
 |---------------------|-------------------------------------|---------------------------------------------------------------------|
-| **TVBox 单线路源**  | 顶层直接含 `sites` 数组             | type=1 CMS JSON、type=3 爬虫（`http` drpy 服务 / `.js` FongMi js0 / drpy2 / ESM）、`csp_AList` / `csp_WebDAV`、`csp_XBPQ` / `csp_XYQHiker`（规则型 JAR） |
+| **TVBox 单线路源**  | 顶层直接含 `sites` 数组             | type=1 CMS JSON、type=3 爬虫（`http` drpy 服务 / `.js` FongMi js0 / drpy2 / ESM）、`csp_XBPQ` / `csp_XYQHiker`（规则型 JAR） |
 | **FongMi 多线路源** | `storeHouse` → `urls[]` → 配置 三层 | 点播页可切换线路；每条线路内部与单线路源同构                        |
 
 > `csp_` JAR 站点按「Go 规则引擎」路线接入：`csp_XBPQ`（M6.1）与
@@ -60,8 +61,8 @@ UnBox 支持两类点播源，导入方式一致（设置页粘贴地址即可�
 > `.js` 爬虫已支持 FongMi js0、drpy2（加载 `ext` 站点规则）与 ES Module
 > （import/export、`assets://`、`__jsEvalReturn`），`fyfilter`/`filter_url` 与
 > 筛选 UI 均已打通；仅依赖 `setInterval` 的脚本与未声明许可证的 `模板.js`
-> 仍有缺口，见「已知限制」。网盘源先支持 AList/WebDAV
-> （M8.1/M8.2），云盘分享解析与 Wogg/Wobg 暂不支持。详见「已知限制」。
+> 仍有缺口，见「已知限制」。网盘源规划先做 AList/WebDAV
+> （M8.1/M8.2），目前尚未实现；云盘分享解析与 Wogg/Wobg 暂不支持。详见「已知限制」。
 
 ## 🖥️ 安装
 
@@ -70,7 +71,7 @@ UnBox 支持两类点播源，导入方式一致（设置页粘贴地址即可�
 | 平台    | 安装包                                             | 说明                                                                                                                    |
 |---------|----------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------|
 | Windows | `.exe`（NSIS 安装程序或便携版）· **amd64 / arm64** | 安装程序内嵌 mpv，装好即可播 HEVC / RTMP；**便携版是单文件、不含 mpv**，播这类内容需另行获取（应用内可直接下载） |
-| macOS   | `.zip`（内含 `.app`，**arm64 + amd64 通用**）      | 解压拖入「应用程序」；HEVC 需 `brew install mpv`                                                                        |
+| macOS   | `.zip`（内含 `.app`，**arm64 + amd64 通用**）      | 解压拖入「应用程序」；HEVC 需 `brew install mpv`。UnBox 会自动识别 Homebrew / MacPorts / `mpv.app` 的常见安装位置 |
 | Linux   | `.deb`（Ubuntu / Debian）或 `.AppImage` · **amd64 / arm64** | `.deb` 双击安装并自动依赖 mpv，AppImage 加执行权限直接运行；AppImage 播放 HEVC / MKV / RTMP 等需 `sudo apt install mpv` |
 
 > ⚠️ **Windows 首次运行提示**：安装包暂未做代码签名，首次双击 `.exe`（安装程序或便携版）时
@@ -82,7 +83,8 @@ UnBox 支持两类点播源，导入方式一致（设置页粘贴地址即可�
 > WebView 无法解码的视频首帧海报兜底。**Windows 便携版是单个 `.exe`，不包含 mpv**，
 > 播上面这些内容需要另行获取：应用内「mpv 插件未安装」提示里点「下载并安装 mpv」即可
 > 自动装好，或者改用 NSIS 安装程序（内嵌未修改的便携版 mpv，装好即用）。Linux `.deb`
-> 声明发行版 `mpv` 依赖；macOS 和 Linux `.AppImage` 仍需自行安装 mpv。MP4 / M4V /
+> 声明发行版 `mpv` 依赖；macOS 和 Linux `.AppImage` 仍需自行安装 mpv。macOS 安装后
+> UnBox 会自动识别常见位置，需要 mpv 的播放失败后会显示非阻塞安装提示。MP4 / M4V /
 > WebM 使用内置 Web 播放和首帧抓取。mpv 项目源码见 https://mpv.io/ 。
 
 ## 🖥️ 系统要求
@@ -90,7 +92,7 @@ UnBox 支持两类点播源，导入方式一致（设置页粘贴地址即可�
 | 平台    | 架构                        | 最低版本                                                     | 运行依赖                                                                                                           |
 |---------|-----------------------------|--------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------|
 | Windows | amd64 / arm64               | Windows 10 1809+                                             | WebView2（安装包内置引导安装）；NSIS 安装包内嵌 mpv                                                                |
-| macOS   | amd64 + arm64（通用二进制） | macOS 12 Monterey+                                           | 系统内置 WKWebView；HEVC 需 `brew install mpv`                                                                     |
+| macOS   | amd64 + arm64（通用二进制） | macOS 12 Monterey+                                           | 系统内置 WKWebView；HEVC 需 `brew install mpv`。安装后自动识别 Homebrew / MacPorts / `mpv.app` |
 | Linux   | amd64 / arm64               | Ubuntu 24.04+ / Debian 13+（需 GTK4 ≥ 4.14 + WebKitGTK 6.0） | `libgtk-4-1`、`libwebkitgtk-6.0-4`、`gstreamer1.0-libav`、`gstreamer1.0-plugins-bad`、`mpv`（`.deb` 自动声明依赖） |
 
 > WebView2 Runtime 支持 Windows 10 1809+ 的 arm64 构建版本，故 Windows 两架构最低版本一致。
@@ -151,7 +153,7 @@ mise run build:linux    # 或 build:win / build:mac
 
 ## 🗺️ 路线图
 
-- [ ] Windows / macOS 完整实测与收尾
+- [x] Windows / Linux / macOS 三平台完整实测与收尾
 - [x] M6.1 `csp_XBPQ` 规则引擎（分类/列表/详情/搜索/播放）
 - [x] M6.2 `csp_XYQHiker` 规则引擎（JSoup 链 / 简单 XPath / JSONC 容错 / firstPage 翻页）
 - [ ] M6.3 `csp_` 长尾按收益逐类扩展
@@ -182,10 +184,10 @@ mise run build:linux    # 或 build:win / build:mac
 - 规则站给出的线路若指向平台播放页（B站 / 腾讯视频 / 爱奇艺 / 优酷 / 芒果 / 搜狐 /
   乐视），这些页面需要平台会员或解析服务，应用会直接说明原因并自动尝试下一条线路，
   不会静默失败。
-- 网盘源：先支持 `csp_AList` / `csp_WebDAV`（M8.1/M8.2）。`QuarkShare` /
-  `UCShare` / `AliShare` / `P115Share` / `PikPakShare` / `ThunderShare` 依赖
-  用户自己的网盘 token 和云盘 API，暂不支持；`Wogg`/`Wobg` 依赖 WebView/反爬，
-  不建议在桌面端实现。可以先用 AList 挂载这些网盘作为替代。
+- 网盘源：AList / WebDAV 原生 Provider 仍在规划中（M8.1/M8.2），当前版本尚未支持。
+  `QuarkShare` / `UCShare` / `AliShare` / `P115Share` / `PikPakShare` / `ThunderShare`
+  依赖用户自己的网盘 token 和云盘 API，暂不支持；`Wogg`/`Wobg` 依赖 WebView/反爬，
+  不建议在桌面端实现。当前可通过系统挂载等方式访问这些网盘。
 - Linux 的 WebKitGTK 无 MSE，HLS / FLV / TS 会自动切到 mpv 播放。
 
 ## 💝 捐助

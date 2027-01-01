@@ -162,3 +162,10 @@ mise run scan          # go run ./cmd/unbox-scan
   看着像代码回归实为命令问题。`build/Taskfile.yml` 的 `generate:bindings` 已带
   `-ts`（和 `-i`），CI 与 `mise run build:*` 安全；手敲这条命令时须自己加。
   `frontend/bindings/` 是 gitignore 的生成物，不入库。
+
+- **macOS 全屏与画中画**：主窗口必须显式设置 `Mac.WebviewPreferences.FullscreenEnabled`。
+  WKWebView 的画中画偏好由 `internal/shell/mac_media_darwin.go` 在导航阶段开启。
+  前端必须检测真实 `<video>` 的 `webkitSupportsPresentationMode`；临时空 video 在 WKWebView 中会误报不支持。
+- **macOS mpv 分发**：`.app` 不内置 mpv；探测除 `PATH` 外还会检查 Homebrew / MacPorts / `mpv.app` 的常见路径。
+  macOS 安装提示只在播放确实需要 mpv 并失败后出现，文案含 Homebrew 指引。
+- **三平台实测状态**：2027-01-01 已完成 Windows / Linux / macOS 三平台完整实测。

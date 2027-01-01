@@ -1,4 +1,4 @@
-# Handoff — 当前状态与待办（2026-12-18 更新）
+# Handoff — 当前状态与待办（2027-01-01 更新）
 
 接手时先读 `AGENTS.md` 建立上下文，再读本文件了解进度与卡点。
 
@@ -12,7 +12,7 @@
   - 播放路由：H.264 HTTP → Web；HEVC / RTMP / 本地文件 / 无 MSE → mpv。
   - Linux WebKitGTK 无 MSE → HLS/FLV/TS 走 mpv，MP4 走原生 `<video>`。
   - share 页 URL 解析 + Go 代理（HMAC 签名 + HLS 分片重写）。
-  - mpv 播放器：探测优先级为应用目录内嵌 mpv → 用户插件目录 → 系统 PATH；Linux/macOS 保留安装命令兜底。
+  - mpv 播放器：探测优先级为应用目录内嵌 mpv → 用户插件目录 → 系统 PATH；macOS Finder 启动还会检查 Homebrew / MacPorts / `mpv.app` 的常见位置。Linux/macOS 保留安装命令兜底。
   - 丢弃 mpvlib，三平台统一「Web + 外部 mpv」。
 
 - **M5.1 已完成**（已合入 master）：
@@ -122,6 +122,11 @@
 
 > 09-01 快照之后合入 master 的更新。下方「M4 之后新增的功能（本次会话）」为当时的
 > 冻结快照，保留作历史记录，不再更新。
+
+- **v1.0.3 之后的三平台收尾（2027-01-01）**：
+  - `359d909`：主窗口显式开启 Wails macOS 元素全屏；`internal/shell/mac_media_darwin.go` 在导航阶段开启 WKWebView 画中画偏好。前端改为检测真实 `<video>` 的 `webkitSupportsPresentationMode`，并在 `loadedmetadata` / `canplay` / `playing` 时重检，修掉全屏与画中画按钮无响应或误隐藏。
+  - `5f7c410`：macOS 探测 mpv 时补充 `/opt/homebrew/bin/mpv`、`/usr/local/bin/mpv`、MacPorts 与 `mpv.app` 路径。缺少 mpv 的安装提示仍在播放失败后出现，并补充 Homebrew 安装指引。
+  - 验证：Windows / Linux / macOS 三平台完整实测完成；`go test ./... -count=1`、`go vet ./...`、`gofmt`、前端 270 项测试与生产构建均通过。
 
 - **本轮大扫除（2026-10-18 ~ 10-31，v0.9.4 之后、未发版）**：共 100+ 提交，按主题：
   - **主题化与浮层**（`fad3f1ea`、`28d4b706`、`94e1a864` …）：搜索历史 / 源配置历史 /
@@ -326,8 +331,8 @@
     避免旋转后溢出被裁。旋转只作用于 `<video>`，控件与工具按钮保持水平。
   - 全屏由自绘按钮请求整个 `.playback-view` 容器，控件与工具按钮留在画面内；另支持双击
     画面与快捷键（空格/K 播放暂停、←/→ 前后 5 秒、F 全屏）。
-    macOS 内嵌 WebKit 不支持容器全屏 API 时，回退到视频原生全屏
-    (`webkitEnterFullscreen`)，并监听 WebKit 专属全屏事件。
+    macOS 需在 Wails 主窗口显式开启 `FullscreenEnabled`，否则 WKWebView 不提供元素全屏 API；旧系统仍保留 `webkitEnterFullscreen` 回退并监听 WebKit 专属全屏事件。
+    2027-01-01 又补齐 WKWebView 画中画偏好与真实视频能力重检。
   - 流就绪（canplay）后自动起播，不再需要手动点一次播放；自动切集/换源后画面能接着播。
   - 切集/换源时不再预先清空 `vodPlaybackPlan`：清空会卸载 `<video>`，导致全屏退出、
     画面黑屏，且新流不自动播放。新计划就绪后直接替换，失败时由 catch 清空。
@@ -470,14 +475,14 @@
   解码、M7.3 自有 `cat.js`/`gbk.js` shim、10-30 的 id `$` 语义与规则脚本作用域修复。
   仍待补：`setInterval` shim；上游未声明许可证的 `模板.js`。详见
   `docs/superpowers/specs/2026-10-17-unbox-js-esm-drpy2-design.md`。
-- **M8 网盘（进行中）**：先做 AList/WebDAV 原生 Provider；云盘分享解析与
+- **M8 网盘（规划中）**：先做 AList/WebDAV 原生 Provider；云盘分享解析与
   Wogg/Wobg 不在首批范围。详见
   `docs/superpowers/specs/2026-10-17-unbox-netdisk-design.md`。
 - **M5.3 dr_py 方言**：核心适配已完成。后续仅保留非本次范围的 `filter`/`filter_url`/`filter_def`、crypto-js
   和 `muban` 全量模板对齐。
 - **M3 本地媒体库**：✅ 已完成（基础 merge `adcc8f3e`，首帧海报与布局修复已合入 master，
   2026-09-07），详见上方「近期更新」。
-- **Windows/macOS 实测**：打包已由 GH Actions 自动化；Windows NSIS 内嵌 mpv 的下载、解压、安装包执行和无系统 mpv 播放仍需 Windows 宿主机实测，macOS 仍需验证外部 mpv 安装与播放。
+- **三平台完整实测**：✅ 2027-01-01 已由用户确认完成 Windows / Linux / macOS 三平台完整实测。后续按真实用户反馈补回归。
 - **回访报 mpv 报错的用户（第一轮已回，见「近期更新」）**：拿到的新报错是「启动后立即
   退出」且无 stderr，正是预判分支。第二轮已补上退出码与路径日志。**再出包后请该用户复现**，
   新的报错会形如 `mpv 启动后立即退出（退出码 3221225781 (0xC0000135)：找不到依赖的 DLL）`，

@@ -30,6 +30,7 @@ install — just download the package for your platform and run it.
 - **Live TV + VOD**: one UI for both IPTV live channels and video on demand, with categories / groups / search.
 - **Local media library**: add local folders and scan videos recursively, with poster / title display, automatic first-frame capture when no poster is available, resume playback, and a unified playback entry.
 - **Smart playback routing**: H.264 plays in the built-in web player (hls.js / mpegts.js / native `<video>`); HEVC / RTMP / local containers such as MKV automatically switch to external mpv; MP4 / M4V / WebM prefer the built-in web player.
+- **Native window playback**: the web player supports custom controls, rotation, fullscreen, and picture-in-picture. macOS WKWebView now supports system fullscreen and picture-in-picture.
 - **Resume playback**: watch progress and history are recorded automatically; continue watching from the home page with one click.
 - **Playback settings**: optional auto next-episode, auto source failover and next-episode preload. Auto failover kicks in on playback errors, 30 seconds of continuous buffering, or when a line fails during preparation (e.g. it points to a platform page like bilibili / Tencent Video / iQIYI), trying other lines in detail-page order, matching only same-named episodes, at most once per line; preloading only prepares resources and never affects current playback. All three are off by default.
 - **Site-wide search**: searches all imported sources concurrently (thread count adjustable: 1/4/8/16), results refresh in real time with their source site and concurrency shown, and can be cancelled at any time; each site is capped at 12 seconds, and sites that hit the timeout are skipped for 10 minutes (persisted across restarts); search result cache TTL is selectable among 30 minutes / 4 / 12 / 24 hours.
@@ -46,7 +47,7 @@ UnBox supports two kinds of VOD sources, imported the same way (paste the addres
 
 | Type                         | Structure                                        | Supported sites                                                                                                                          |
 |------------------------------|--------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------|
-| **TVBox single-line source** | Top-level `sites` array                          | type=1 CMS JSON, type=3 spiders (`http` drpy services / `.js` FongMi js0 / drpy2 / ESM), `csp_AList` / `csp_WebDAV`, `csp_XBPQ` / `csp_XYQHiker` (rule-based JARs) |
+| **TVBox single-line source** | Top-level `sites` array                          | type=1 CMS JSON, type=3 spiders (`http` drpy services / `.js` FongMi js0 / drpy2 / ESM), `csp_XBPQ` / `csp_XYQHiker` (rule-based JARs) |
 | **FongMi multi-line source** | Three layers: `storeHouse` → `urls[]` → config   | Switch lines on the VOD page; each line is internally identical to a single-line source                                                  |
 
 > `csp_` JAR sites are integrated via a "Go rule engine": `csp_XBPQ` (M6.1) and
@@ -55,9 +56,9 @@ UnBox supports two kinds of VOD sources, imported the same way (paste the addres
 > via `ext`) and ES Modules (import/export, `assets://`, `__jsEvalReturn`), with
 > `fyfilter` / `filter_url` and the filter UI all wired up; scripts that depend
 > on `setInterval` and the upstream license-undeclared `模板.js` remain gaps —
-> see "Known limitations". For netdisk sources, AList / WebDAV are supported
-> first (M8.1 / M8.2); cloud-share parsing and Wogg / Wobg are not planned for
-> now. See "Known limitations" for details.
+> see "Known limitations". For netdisk sources, AList / WebDAV are planned first
+> (M8.1 / M8.2) but are not implemented yet; cloud-share parsing and Wogg / Wobg
+> are not planned for now. See "Known limitations" for details.
 
 ## 🖥️ Installation
 
@@ -66,7 +67,7 @@ Grab the package for your platform from [Releases](https://github.com/teaGod-s/U
 | Platform | Package                                                        | Notes                                                                                                                                       |
 |----------|----------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------|
 | Windows  | `.exe` (NSIS installer or portable) · **amd64 / arm64**        | The installer embeds mpv, so HEVC / RTMP work out of the box; **the portable build is a single file without mpv** — fetch it separately for such content (directly from within the app) |
-| macOS    | `.zip` (contains `.app`, **universal arm64 + amd64**)          | Unzip and drag into Applications; HEVC requires `brew install mpv`                                                                          |
+| macOS    | `.zip` (contains `.app`, **universal arm64 + amd64**)          | Unzip and drag into Applications; HEVC requires `brew install mpv`. UnBox automatically detects Homebrew / MacPorts / `mpv.app` locations |
 | Linux    | `.deb` (Ubuntu / Debian) or `.AppImage` · **amd64 / arm64**    | `.deb` installs with a double click and pulls in mpv automatically; the AppImage runs after `chmod +x`, but playing HEVC / MKV / RTMP etc. needs `sudo apt install mpv` |
 
 > ⚠️ **First run on Windows**: the packages are not code-signed yet, so the first
@@ -83,15 +84,17 @@ Grab the package for your platform from [Releases](https://github.com/teaGod-s/U
 > in-app "mpv plugin not installed" prompt, or use the NSIS installer instead
 > (it embeds an unmodified portable mpv). The Linux `.deb` declares the distro
 > `mpv` dependency; on macOS and with the Linux `.AppImage` you still install
-> mpv yourself. MP4 / M4V / WebM use the built-in web playback and first-frame
-> capture. mpv sources: https://mpv.io/ .
+> mpv yourself. On macOS UnBox automatically checks common install locations and
+> shows a non-blocking install prompt after playback fails because mpv is needed.
+> MP4 / M4V / WebM use the built-in web playback and first-frame capture. mpv
+> sources: https://mpv.io/ .
 
 ## 🖥️ System requirements
 
 | Platform | Architecture                  | Minimum version                                               | Runtime dependencies                                                                                                                  |
 |----------|-------------------------------|---------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
 | Windows  | amd64 / arm64                 | Windows 10 1809+                                              | WebView2 (bootstrapped by the installer); NSIS installer embeds mpv                                                                    |
-| macOS    | amd64 + arm64 (universal)     | macOS 12 Monterey+                                            | Built-in WKWebView; HEVC requires `brew install mpv`                                                                                   |
+| macOS    | amd64 + arm64 (universal)     | macOS 12 Monterey+                                            | Built-in WKWebView; HEVC requires `brew install mpv`. UnBox automatically detects Homebrew / MacPorts / `mpv.app` |
 | Linux    | amd64 / arm64                 | Ubuntu 24.04+ / Debian 13+ (GTK4 ≥ 4.14 + WebKitGTK 6.0 required) | `libgtk-4-1`, `libwebkitgtk-6.0-4`, `gstreamer1.0-libav`, `gstreamer1.0-plugins-bad`, `mpv` (declared automatically by the `.deb`) |
 
 > The WebView2 Runtime ships arm64 builds for Windows 10 1809+, so both Windows
@@ -159,7 +162,7 @@ universal — and creates a Release with the artifacts attached.
 
 ## 🗺️ Roadmap
 
-- [ ] Full hands-on testing and polish on Windows / macOS
+- [x] Full hands-on testing and polish on Windows / Linux / macOS
 - [x] M6.1 `csp_XBPQ` rule engine (category / list / detail / search / play)
 - [x] M6.2 `csp_XYQHiker` rule engine (JSoup chains / simple XPath / JSONC tolerance / firstPage pagination)
 - [ ] M6.3 `csp_` long tail, expanded case by case
@@ -194,11 +197,11 @@ universal — and creates a Release with the artifacts attached.
   Youku / Mango TV / Sohu / LeTV) require platform membership or a parsing service;
   the app states the reason and automatically tries the next line instead of
   failing silently.
-- Netdisk sources: `csp_AList` / `csp_WebDAV` first (M8.1 / M8.2). `QuarkShare` /
-  `UCShare` / `AliShare` / `P115Share` / `PikPakShare` / `ThunderShare` depend on
-  your own netdisk tokens and cloud APIs and are not supported; `Wogg` / `Wobg`
-  depend on WebView / anti-scraping and are not advisable on desktop. Mounting
-  those netdrives through AList is a workable substitute.
+- Netdisk sources: native AList / WebDAV providers are still planned (M8.1 / M8.2)
+  and are not available yet. `QuarkShare` / `UCShare` / `AliShare` / `P115Share` /
+  `PikPakShare` / `ThunderShare` depend on your own netdisk tokens and cloud APIs
+  and are not supported; `Wogg` / `Wobg` depend on WebView / anti-scraping and are
+  not advisable on desktop. System-level mounting is the current workaround.
 - Linux WebKitGTK has no MSE, so HLS / FLV / TS automatically switch to mpv.
 
 ## 💝 Donate

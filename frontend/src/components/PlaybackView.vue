@@ -218,6 +218,7 @@ function scheduleHideControls(): void {
 function onPlay(): void {
   playing.value = true
   seeking.value = false
+  detectPictureInPicture()
   emit('playback', 'playing')
   scheduleHideControls()
 }
@@ -299,16 +300,26 @@ function onWebkitPresentationModeChange(event: Event): void {
 function onWebkitBeginFullscreen(): void { isFullscreen.value = true }
 function onWebkitEndFullscreen(): void { isFullscreen.value = false }
 
-// detectPictureInPicture 判断当前 WebView 是否支持画中画：Chromium 用标准 API，
-// WebKit（Safari / WebKitGTK）走 webkitSetPresentationMode。
+// detectPictureInPicture 判断当前 WebView 是否支持画中画。WebKit 会始终暴露
+// webkitSetPresentationMode 甚至标准 API，真正是否可用以 webkitSupportsPresentationMode
+// 为准；而且该方法只对已挂载媒体源的真实 video 返回支持，不能拿临时空元素探测。
 function detectPictureInPicture(): void {
   if (typeof HTMLVideoElement === 'undefined') return
   const doc = document as Document & { pictureInPictureEnabled?: boolean }
-  const webkit = typeof (HTMLVideoElement.prototype as HTMLVideoElement & {
+  const element = video.value as (HTMLVideoElement & {
     webkitSetPresentationMode?: (mode: string) => void
-  }).webkitSetPresentationMode === 'function'
-  const standard = doc.pictureInPictureEnabled === true && 'requestPictureInPicture' in HTMLVideoElement.prototype
-  pipSupported.value = webkit || standard
+    webkitSupportsPresentationMode?: (mode: string) => boolean
+  }) | null
+  const webkit = element && typeof element.webkitSetPresentationMode === 'function'
+    ? (typeof element.webkitSupportsPresentationMode === 'function'
+        ? element.webkitSupportsPresentationMode('picture-in-picture') === true
+        : true)
+    : null
+  const standard = doc.pictureInPictureEnabled === true &&
+    typeof (HTMLVideoElement.prototype as HTMLVideoElement & {
+      requestPictureInPicture?: () => Promise<unknown>
+    }).requestPictureInPicture === 'function'
+  pipSupported.value = webkit ?? standard
 }
 
 // onVideoClick 单击画面切换播放/暂停；若是双击（切全屏）则取消这次单击动作。
@@ -517,9 +528,12 @@ function onLoadedMetadata() {
     refreshResume.value = null
   }
   applyRotation()
+  detectPictureInPicture()
 }
 
 function onCanPlay() {
+  // macOS Wails 的原生画中画偏好与媒体能力都在页面加载后逐步就绪，这里重检一次。
+  detectPictureInPicture()
   emit('playback', 'ready')
   requestAutoplay()
 }

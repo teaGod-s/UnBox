@@ -19,3 +19,13 @@ func TestForceLinuxX11Backend(t *testing.T) {
 		t.Fatalf("非 Linux 下 GDK_BACKEND = %q, 期望保持为空", got)
 	}
 }
+
+// Wails 的 macOS WebView 默认不启用元素全屏，必须显式打开；否则播放器的
+// requestFullscreen/webkitRequestFullscreen 会直接缺失，全屏按钮看似无响应。
+func TestMainWindowOptionsEnablesMacFullscreen(t *testing.T) {
+	opts := mainWindowOptions()
+	pref := opts.Mac.WebviewPreferences.FullscreenEnabled
+	if !pref.IsSet() || !pref.Get() {
+		t.Fatalf("macOS 主窗口 FullscreenEnabled = %#v，期望显式启用", pref)
+	}
+}

@@ -551,6 +551,41 @@ describe('PlaybackView', () => {
     }
   })
 
+  it('WebKit 明确报告不支持画中画时不显示按钮，能力就绪后重检并显示', async () => {
+    let supported = false
+    Object.defineProperty(document, 'pictureInPictureEnabled', { configurable: true, value: true })
+    Object.defineProperty(HTMLVideoElement.prototype, 'requestPictureInPicture', {
+      configurable: true,
+      value: vi.fn(() => Promise.resolve({})),
+    })
+    Object.defineProperty(HTMLVideoElement.prototype, 'webkitSetPresentationMode', {
+      configurable: true,
+      value: vi.fn(),
+    })
+    Object.defineProperty(HTMLVideoElement.prototype, 'webkitSupportsPresentationMode', {
+      configurable: true,
+      value: function (this: HTMLVideoElement, mode: string) {
+        // 实测 WKWebView：临时空 video 返回 false，已挂载媒体源的真实 video 才返回 true。
+        return mode === 'picture-in-picture' && supported && this.getAttribute('src') === '/x.mp4'
+      },
+    })
+    try {
+      const wrapper = await mountView({ Kind: 'mp4', URL: '/x.mp4' })
+      expect(wrapper.find('button[aria-label="画中画"]').exists()).toBe(false)
+
+      // Wails/WKWebView 的原生偏好会在页面初始化后生效；媒体就绪时必须重新探测，
+      // 否则按钮会永久停在“不支持”的初始判断。
+      supported = true
+      await wrapper.find('video').trigger('canplay')
+      expect(wrapper.find('button[aria-label="画中画"]').exists()).toBe(true)
+    } finally {
+      Object.defineProperty(document, 'pictureInPictureEnabled', { configurable: true, value: undefined })
+      delete (HTMLVideoElement.prototype as unknown as Record<string, unknown>).requestPictureInPicture
+      delete (HTMLVideoElement.prototype as unknown as Record<string, unknown>).webkitSetPresentationMode
+      delete (HTMLVideoElement.prototype as unknown as Record<string, unknown>).webkitSupportsPresentationMode
+    }
+  })
+
   it('单击画面切换播放/暂停，双击则只切全屏', async () => {
     vi.useFakeTimers()
     try {

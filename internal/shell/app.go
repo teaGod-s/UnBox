@@ -134,7 +134,14 @@ func NewApp(p player.Player, pv provider.Provider, st *store.Store) *application
 
 // OpenWindow 在 app 上创建并打开主窗口。
 func OpenWindow(app *application.App) *application.WebviewWindow {
-	return app.Window.NewWithOptions(application.WebviewWindowOptions{
+	window := app.Window.NewWithOptions(mainWindowOptions())
+	enableMacMediaPlayback(window)
+	return window
+}
+
+// mainWindowOptions 收敛主窗口配置，便于测试核对平台能力开关。
+func mainWindowOptions() application.WebviewWindowOptions {
+	return application.WebviewWindowOptions{
 		Title:            "UnBox",
 		Width:            1000,
 		Height:           618,
@@ -142,5 +149,12 @@ func OpenWindow(app *application.App) *application.WebviewWindow {
 		MinHeight:        480,
 		BackgroundColour: application.NewRGB(6, 7, 15),
 		URL:              "/",
-	})
+		Mac: application.MacWindow{
+			WebviewPreferences: application.MacWebviewPreferences{
+				// Wails 默认关闭 macOS 的元素全屏，不显式打开时播放器的
+				// requestFullscreen / webkitRequestFullscreen 会直接缺失。
+				FullscreenEnabled: application.Enabled,
+			},
+		},
+	}
 }

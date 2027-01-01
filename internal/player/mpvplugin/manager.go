@@ -40,11 +40,12 @@ type InstallResult struct {
 }
 
 type Manager struct {
-	goos     string
-	root     string
-	lookPath func(string) (string, error)
-	client   *http.Client
-	run      func(context.Context, string, ...string) error
+	goos          string
+	root          string
+	lookPath      func(string) (string, error)
+	fallbackPaths []string // Finder 启动的 macOS 应用拿不到 Homebrew 等路径
+	client        *http.Client
+	run           func(context.Context, string, ...string) error
 	// output 取子进程的标准输出，供 mpv --version 预检使用（run 只回传错误）。
 	output func(context.Context, string, ...string) ([]byte, error)
 }
@@ -56,7 +57,11 @@ func New(goos, root string) *Manager {
 	if root == "" {
 		root, _ = os.UserConfigDir()
 	}
-	return newManager(goos, root, exec.LookPath)
+	m := newManager(goos, root, exec.LookPath)
+	if m.goos == "darwin" {
+		m.fallbackPaths = darwinFallbackMPVPaths()
+	}
+	return m
 }
 
 func newManager(goos, root string, lookPath func(string) (string, error)) *Manager {
@@ -74,7 +79,7 @@ func (m *Manager) Status() Status {
 	if path := m.pluginPath(); path != "" {
 		return Status{Available: true, Path: path}
 	}
-	if path, err := m.lookPath(exeForOS(m.goos)); err == nil {
+	if path := m.systemPath(); path != "" {
 		return Status{Available: true, Path: path}
 	}
 	s := Status{InstallMode: "manual"}
@@ -86,6 +91,20 @@ func (m *Manager) Status() Status {
 		s.InstallMode = "download"
 	}
 	return s
+}
+
+// systemPath 先尊重 PATH；macOS 从 Finder 启动时 PATH 通常只有系统目录，
+// 所以再检查 Homebrew / MacPorts / mpv.app 的常见安装位置。
+func (m *Manager) systemPath() string {
+	if path, err := m.lookPath(exeForOS(m.goos)); err == nil && path != "" {
+		return path
+	}
+	for _, path := range m.fallbackPaths {
+		if info, err := os.Stat(path); err == nil && !info.IsDir() {
+			return path
+		}
+	}
+	return ""
 }
 
 func (m *Manager) Install(ctx context.Context) (InstallResult, error) {
@@ -195,6 +214,20 @@ func exeForOS(goos string) string {
 	}
 	return "mpv"
 }
+
+func darwinFallbackMPVPaths() []string {
+	paths := []string{
+		"/opt/homebrew/bin/mpv",
+		"/usr/local/bin/mpv",
+		"/opt/local/bin/mpv",
+		"/Applications/mpv.app/Contents/MacOS/mpv",
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		paths = append(paths, filepath.Join(home, "Applications", "mpv.app", "Contents", "MacOS", "mpv"))
+	}
+	return paths
+}
+
 func installCommandForOS(goos, _ string) string {
 	switch goos {
 	case "darwin":

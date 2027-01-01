@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -33,6 +34,40 @@ func TestManagerUnixReturnsInstallCommandWithoutRunningIt(t *testing.T) {
 		}
 		if got.InstallCommand != tc.want {
 			t.Fatalf("%s command = %q", tc.goos, got.InstallCommand)
+		}
+	}
+}
+
+func TestManagerDarwinFindsHomebrewMPVOutsideGUIPath(t *testing.T) {
+	dir := t.TempDir()
+	mpv := filepath.Join(dir, "opt", "homebrew", "bin", "mpv")
+	if err := os.MkdirAll(filepath.Dir(mpv), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mpv, []byte("fake"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m := newManager("darwin", t.TempDir(), func(string) (string, error) {
+		return "", errors.New("GUI 应用 PATH 中没有 Homebrew")
+	})
+	m.fallbackPaths = []string{filepath.Join(dir, "missing", "mpv"), mpv}
+
+	got := m.Status()
+	if !got.Available || got.Path != mpv {
+		t.Fatalf("Status = %+v, want Homebrew fallback %q", got, mpv)
+	}
+}
+
+func TestDarwinFallbackMPVPathsCoverCommonInstallLocations(t *testing.T) {
+	got := strings.Join(darwinFallbackMPVPaths(), "\n")
+	for _, want := range []string{
+		"/opt/homebrew/bin/mpv",
+		"/usr/local/bin/mpv",
+		"/opt/local/bin/mpv",
+		"/Applications/mpv.app/Contents/MacOS/mpv",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("macOS 探测路径缺少 %q，实际 %v", want, got)
 		}
 	}
 }

@@ -41,10 +41,11 @@ describe('playback scope', () => {
     expect(shouldRecordVodProgress('vod', 'list')).toBe(false)
   })
 
-  it('defers mpv prompts on web-capable platforms until fallback', () => {
+  it('defers mpv prompts on web-capable platforms until playback needs it', () => {
     expect(shouldShowMpvInstallPrompt('windows', false, false)).toBe(false)
     expect(shouldShowMpvInstallPrompt('darwin', false, false)).toBe(false)
     expect(shouldShowMpvInstallPrompt('windows', false, true)).toBe(true)
+    expect(shouldShowMpvInstallPrompt('darwin', false, true)).toBe(true)
     expect(shouldShowMpvInstallPrompt('linux', false, false)).toBe(true)
     expect(shouldShowMpvInstallPrompt('windows', true, true)).toBe(false)
   })
@@ -68,6 +69,10 @@ describe('mpv 缺失', () => {
   it('其他平台不冒充便携版说法', () => {
     expect(mpvInstallHint('linux')).not.toContain('便携版')
     expect(mpvInstallHint('darwin')).not.toContain('便携版')
+  })
+
+  it('macOS 提示说明可用 Homebrew 安装', () => {
+    expect(mpvInstallHint('darwin')).toContain('Homebrew')
   })
 
   it('提示说明哪些内容需要 mpv', () => {

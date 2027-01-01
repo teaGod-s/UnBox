@@ -4,6 +4,8 @@ export type PlaybackStatus = 'idle' | 'preparing' | 'playing' | 'error'
 
 export function shouldShowMpvInstallPrompt(platform: string, mpvReady: boolean, mpvNeeded: boolean): boolean {
   if (mpvReady) return false
+  // Windows / macOS 平时可只用 Web 播放，等某次播放确实需要 mpv 并失败后再提示；
+  // Linux 缺少 mpv 时 Web 播放能力也受限，因此启动即提示。
   if (platform === 'windows' || platform === 'darwin') return mpvNeeded
   return platform === 'linux' || mpvNeeded
 }
@@ -30,6 +32,9 @@ export function mpvInstallHint(platform: string): string {
   const need = '未检测到 mpv，HEVC / RTMP / 本地视频需要它。'
   if (platform === 'windows') {
     return `${need}便携版不包含 mpv，可点下方按钮自动下载安装。`
+  }
+  if (platform === 'darwin') {
+    return `${need}macOS 版不内置 mpv，可用 Homebrew 安装，点下方按钮查看命令。`
   }
   return need
 }
